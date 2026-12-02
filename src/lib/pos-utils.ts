@@ -204,60 +204,89 @@ export function todayRange(): { start: Date; end: Date } {
 //
 // Usage: call this RIGHT BEFORE setView("pos") in any Edit Sale handler.
 export function aggressiveRadixCleanup(): void {
-  // v2.10.146: COMPLETELY REWRITTEN with a polling approach.
-  //   The previous version used setTimeout at fixed intervals (50, 100, 200,
-  //   500, 1000, 2000ms) + a 2-second MutationObserver. But the Edit Sale
-  //   hang persisted across 10+ versions because Radix RE-APPLIES
-  //   pointer-events:none AFTER our cleanup runs.
+  // v2.10.148: FOUND THE REAL ROOT CAUSE after 15+ failed attempts!
   //
-  //   NEW APPROACH: Poll every 50ms for 5 SECONDS. Each poll CHECKS if
-  //   body/html has pointer-events:none and resets it to "auto". Also
-  //   removes any Radix overlay/portal elements. This catches ANY point
-  //   where Radix re-locks the body, no matter when it happens.
+  //   ROOT CAUSE: The shadcn/ui Dialog component (src/components/ui/dialog.tsx)
+  //   uses data-slot="dialog-overlay" and data-slot="dialog-portal" attributes,
+  //   NOT data-radix-overlay / data-radix-portal as ALL previous versions
+  //   searched for. So the cleanup was looking for the WRONG attributes and
+  //   finding NOTHING. The leftover dialog overlay (fixed inset-0 z-50
+  //   bg-black/50) stayed in document.body, covering the POS search bar and
+  //   making it unclickable.
   //
-  //   User: "10 مرتبہ یہ چیز کو ختم کرنے کے لیے اپڈیٹ کر چکے ہیں لیکن
-  //   یہ مسئلہ حل نہیں ہوا"
+  //   FIX: Now removes elements by the CORRECT attributes:
+  //     - [data-slot="dialog-overlay"] — shadcn DialogOverlay
+  //     - [data-slot="dialog-portal"] — shadcn DialogPortal wrapper
+  //     - [role="dialog"] — Radix dialog content (direct children of body)
+  //     - Any fixed-position, z-40+ element that's a direct child of body
+  //       (NUCLEAR OPTION — catches ANY leftover overlay)
+  //
+  //   User: "جب بھی ہم سیل ہسٹری کے اندر جا کر کسی بھی سیل کو ایڈٹ پر کلک
+  //   کر کے پی او ایس پیج پر cart کے اندر لے کر اتے ہیں ... سفر پورے کا
+  //   پورا ہینگ ہو جاتا ہے کوئی بھی چیز نہیں ہم سرچ نہیں کر پاتے"
 
   const resetStyles = () => {
     try {
-      // Reset body
-      if (document.body.style.pointerEvents === "none") {
-        document.body.style.pointerEvents = "auto";
-      }
-      if (document.body.style.overflow === "hidden") {
-        document.body.style.overflow = "auto";
-      }
+      // Reset body styles (react-remove-scroll sets these)
+      document.body.style.pointerEvents = "";
+      document.body.style.overflow = "";
+      document.body.style.paddingRight = "";
       document.body.removeAttribute("aria-hidden");
       document.body.removeAttribute("data-scroll-locked");
       document.body.removeAttribute("data-radix-scroll-locked");
       // Reset html element
-      if (document.documentElement.style.pointerEvents === "none") {
-        document.documentElement.style.pointerEvents = "auto";
-      }
-      if (document.documentElement.style.overflow === "hidden") {
-        document.documentElement.style.overflow = "auto";
-      }
+      document.documentElement.style.pointerEvents = "";
+      document.documentElement.style.overflow = "";
     } catch (e) {
       console.warn("aggressiveRadixCleanup resetStyles error:", e);
     }
   };
 
-  const removeRadixElements = () => {
+  const removeLeftoverDialogs = () => {
     try {
-      document.querySelectorAll("[data-radix-overlay]").forEach(el => el.remove());
-      document.querySelectorAll("[data-radix-portal]").forEach(el => {
-        if ((el as HTMLElement).querySelector('[role="dialog"], [data-radix-overlay]')) {
-          el.remove();
-        }
+      // 1. Remove shadcn DialogOverlay elements (CORRECT attribute!)
+      document.querySelectorAll('[data-slot="dialog-overlay"]').forEach(el => el.remove());
+
+      // 2. Remove shadcn DialogPortal wrappers (CORRECT attribute!)
+      document.querySelectorAll('[data-slot="dialog-portal"]').forEach(el => el.remove());
+
+      // 3. Remove Radix dialog content elements that are direct children of body
+      document.querySelectorAll('[role="dialog"]').forEach(el => {
+        if (el.parentElement === document.body) el.remove();
       });
+
+      // 4. Also remove old-attribute elements (backward compat)
+      document.querySelectorAll("[data-radix-overlay]").forEach(el => el.remove());
+      document.querySelectorAll("[data-radix-portal]").forEach(el => el.remove());
+
+      // 5. NUCLEAR OPTION: Remove ALL fixed-position, z-40+ elements that are
+      //    direct children of body. This catches ANY leftover overlay.
+      //    SKIP: scripts, styles, links, the app root (#__next / #root),
+      //    sonner toast portal, and the FIRST div child of body (likely the
+      //    app root if it has no ID).
+      const bodyChildren = Array.from(document.body.children);
+      const firstDivChild = bodyChildren.find(c => c.tagName === "DIV");
+      for (const child of bodyChildren) {
+        if (child.tagName === "SCRIPT" || child.tagName === "STYLE" || child.tagName === "LINK") continue;
+        if (child.id === "__next" || child.id === "root") continue;
+        // Skip the first div child (likely the app root)
+        if (child === firstDivChild) continue;
+        // Skip sonner toast portal
+        if ((child as HTMLElement).getAttribute?.("data-sonner-toaster") || child.id === "sonner") continue;
+        const computed = window.getComputedStyle(child as HTMLElement);
+        if ((computed.position === "fixed" || computed.position === "absolute") &&
+            parseInt(computed.zIndex || "0") >= 40) {
+          (child as HTMLElement).remove();
+        }
+      }
     } catch (e) {
-      console.warn("aggressiveRadixCleanup removeRadixElements error:", e);
+      console.warn("aggressiveRadixCleanup removeLeftoverDialogs error:", e);
     }
   };
 
   // Immediate cleanup
   resetStyles();
-  removeRadixElements();
+  removeLeftoverDialogs();
 
   // v2.10.147: POLLING loop with elementFromPoint detection.
   //   The previous polling only checked body/html pointer-events. But the
@@ -275,71 +304,59 @@ export function aggressiveRadixCleanup(): void {
 
   const pollId = setInterval(() => {
     resetStyles();
-    removeRadixElements();
+    removeLeftoverDialogs();
 
-    // v2.10.147: Use elementFromPoint to find what's ACTUALLY covering
-    //   the search bar. This is the KEY fix — previous versions only
-    //   checked body/html, but the blocking element can be any overlay.
+    // Enable + focus the search bar in POS view
     const searchInput = document.querySelector('input[placeholder*="Search"]') as HTMLInputElement;
     if (searchInput) {
-      // Enable the input itself
       if (searchInput.disabled) searchInput.disabled = false;
       if (searchInput.readOnly) searchInput.readOnly = false;
       searchInput.style.pointerEvents = "auto";
 
-      // Check what element is at the search bar's position
+      // Use elementFromPoint to find what's covering the search bar
       const rect = searchInput.getBoundingClientRect();
       if (rect.width > 0 && rect.height > 0) {
-        const centerX = rect.left + rect.width / 2;
-        const centerY = rect.top + rect.height / 2;
-        const blockingEl = document.elementFromPoint(centerX, centerY);
-
+        const blockingEl = document.elementFromPoint(
+          rect.left + rect.width / 2,
+          rect.top + rect.height / 2
+        );
         if (blockingEl && blockingEl !== searchInput) {
-          // Something is covering the search bar!
-          // Walk up the DOM tree from the blocking element, resetting
-          // pointer-events and removing Radix overlays.
+          // Something is covering the search bar — walk up and remove
           let el: HTMLElement | null = blockingEl as HTMLElement;
           let steps = 0;
-          while (el && el !== document.body && steps < 20) {
-            // If it's a Radix overlay/portal, remove it
-            if (el.hasAttribute("data-radix-overlay") || el.hasAttribute("data-radix-portal")) {
+          while (el && el !== document.body && steps < 10) {
+            const computed = window.getComputedStyle(el);
+            // Remove if it's a dialog overlay/portal/content
+            if (el.getAttribute("data-slot") ||
+                el.getAttribute("role") === "dialog" ||
+                el.hasAttribute("data-radix-overlay") ||
+                el.hasAttribute("data-radix-portal")) {
               el.remove();
               break;
             }
-            // If it has pointer-events:none, reset to auto
-            const computed = window.getComputedStyle(el);
+            // Remove if it's a fixed overlay that's a direct child of body
+            if (computed.position === "fixed" &&
+                parseInt(computed.zIndex || "0") >= 40 &&
+                el.parentElement === document.body) {
+              el.remove();
+              break;
+            }
             if (computed.pointerEvents === "none") {
               el.style.pointerEvents = "auto";
-            }
-            // If it's a fixed-position full-screen overlay (not the app root),
-            // and has a high z-index, it might be a leftover dialog overlay
-            if (computed.position === "fixed" &&
-                parseInt(computed.zIndex || "0") > 100 &&
-                el !== document.body &&
-                el.parentElement === document.body) {
-              // Only remove if it has no visible content (empty overlay)
-              if (el.children.length === 0 || (el.children.length === 1 && el.children[0].tagName === "STYLE")) {
-                el.remove();
-                break;
-              }
             }
             el = el.parentElement;
             steps++;
           }
         }
+      }
 
-        // Try to focus the search bar
-        if (document.activeElement !== searchInput) {
-          // Only focus if nothing else is focused OR if body is focused
-          const active = document.activeElement;
-          if (!active || active === document.body || active.tagName === "BODY") {
-            searchInput.focus();
-          }
-        }
+      // Focus the search bar if nothing else is focused
+      const active = document.activeElement;
+      if (!active || active === document.body || active.tagName === "BODY") {
+        searchInput.focus();
       }
     }
 
-    // Stop polling after 5 seconds
     if (Date.now() - startTime > POLL_DURATION) {
       clearInterval(pollId);
     }
