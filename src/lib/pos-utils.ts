@@ -259,25 +259,83 @@ export function aggressiveRadixCleanup(): void {
   resetStyles();
   removeRadixElements();
 
-  // v2.10.146: POLLING loop — check every 50ms for 5 seconds.
-  //   This catches Radix re-locking the body at ANY point during the
-  //   view transition. The previous fixed-interval approach missed
-  //   cases where Radix re-applied styles between intervals.
+  // v2.10.147: POLLING loop with elementFromPoint detection.
+  //   The previous polling only checked body/html pointer-events. But the
+  //   search bar can be blocked by a SPECIFIC overlay element that's NOT
+  //   body. Now we use document.elementFromPoint to find what's ACTUALLY
+  //   covering the search bar, and walk up the DOM tree resetting
+  //   pointer-events and removing blocking elements.
+  //
+  //   User: "ایڈٹ کے لیے cart کے اندر ساری ائٹمز ا جاتی ہیں لیکن نئی ایٹم
+  //   ہم شامل نہیں کر سکتے سرچ بار کے اندر پی او ایس کے اندر سرچ کرنے کی
+  //   کوشش کریں تو کلک نہیں ہوتا سرچ نہیں ہوتا ... یہ کافی پرانا مسئلہ ہے"
   const startTime = Date.now();
   const POLL_INTERVAL = 50; // ms
-  const POLL_DURATION = 5000; // 5 seconds
+  const POLL_DURATION = 10000; // v2.10.147: extended to 10 seconds (was 5)
 
   const pollId = setInterval(() => {
     resetStyles();
     removeRadixElements();
 
-    // Also try to enable + focus the search bar in POS view
+    // v2.10.147: Use elementFromPoint to find what's ACTUALLY covering
+    //   the search bar. This is the KEY fix — previous versions only
+    //   checked body/html, but the blocking element can be any overlay.
     const searchInput = document.querySelector('input[placeholder*="Search"]') as HTMLInputElement;
     if (searchInput) {
+      // Enable the input itself
       if (searchInput.disabled) searchInput.disabled = false;
       if (searchInput.readOnly) searchInput.readOnly = false;
-      if (searchInput.style.pointerEvents === "none") {
-        searchInput.style.pointerEvents = "auto";
+      searchInput.style.pointerEvents = "auto";
+
+      // Check what element is at the search bar's position
+      const rect = searchInput.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        const centerX = rect.left + rect.width / 2;
+        const centerY = rect.top + rect.height / 2;
+        const blockingEl = document.elementFromPoint(centerX, centerY);
+
+        if (blockingEl && blockingEl !== searchInput) {
+          // Something is covering the search bar!
+          // Walk up the DOM tree from the blocking element, resetting
+          // pointer-events and removing Radix overlays.
+          let el: HTMLElement | null = blockingEl as HTMLElement;
+          let steps = 0;
+          while (el && el !== document.body && steps < 20) {
+            // If it's a Radix overlay/portal, remove it
+            if (el.hasAttribute("data-radix-overlay") || el.hasAttribute("data-radix-portal")) {
+              el.remove();
+              break;
+            }
+            // If it has pointer-events:none, reset to auto
+            const computed = window.getComputedStyle(el);
+            if (computed.pointerEvents === "none") {
+              el.style.pointerEvents = "auto";
+            }
+            // If it's a fixed-position full-screen overlay (not the app root),
+            // and has a high z-index, it might be a leftover dialog overlay
+            if (computed.position === "fixed" &&
+                parseInt(computed.zIndex || "0") > 100 &&
+                el !== document.body &&
+                el.parentElement === document.body) {
+              // Only remove if it has no visible content (empty overlay)
+              if (el.children.length === 0 || (el.children.length === 1 && el.children[0].tagName === "STYLE")) {
+                el.remove();
+                break;
+              }
+            }
+            el = el.parentElement;
+            steps++;
+          }
+        }
+
+        // Try to focus the search bar
+        if (document.activeElement !== searchInput) {
+          // Only focus if nothing else is focused OR if body is focused
+          const active = document.activeElement;
+          if (!active || active === document.body || active.tagName === "BODY") {
+            searchInput.focus();
+          }
+        }
       }
     }
 

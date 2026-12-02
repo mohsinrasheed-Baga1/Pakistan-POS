@@ -2862,19 +2862,23 @@ export function PosView({ settings }: PosViewProps) {
                 </div>
               )}
 
-              {/* Change / Balance Due display */}
+              {/* Change / Balance Due display
+                  v2.10.147: Made MUCH bigger and bolder so it's visible from
+                    distance. User: "جو بقایا چینج اتا ہے وہ بہت چھوٹا لکھا
+                    ہوا ہے اسے تھوڑا سا بولڈ کرو اور بڑا کرو تاکہ وعدہ طور پر
+                    نظر ا سکے" */}
               {Number(paidAmount) > 0 && change >= 0 && (
-                <div className="flex justify-between items-center bg-emerald-100 rounded-lg p-2">
-                  <span className="text-xs font-medium text-emerald-800">Change — واپسی</span>
-                  <span className="text-lg font-bold text-emerald-700">
+                <div className="flex justify-between items-center bg-emerald-100 rounded-lg p-3 border-2 border-emerald-300">
+                  <span className="text-sm font-bold text-emerald-800">Change — واپسی</span>
+                  <span className="text-3xl font-black text-emerald-700 tabular-nums">
                     {formatMoney(change, currency)}
                   </span>
                 </div>
               )}
               {Number(paidAmount) > 0 && change < 0 && (
-                <div className="flex justify-between items-center bg-red-50 rounded-lg p-2 border border-red-200">
-                  <span className="text-xs font-medium text-red-700">Balance Due — بقایا</span>
-                  <span className="text-lg font-bold text-red-700">
+                <div className="flex justify-between items-center bg-red-50 rounded-lg p-3 border-2 border-red-300">
+                  <span className="text-sm font-bold text-red-700">Balance Due — بقایا</span>
+                  <span className="text-3xl font-black text-red-700 tabular-nums">
                     {formatMoney(balanceDue, currency)}
                   </span>
                 </div>
@@ -2910,36 +2914,21 @@ export function PosView({ settings }: PosViewProps) {
                 );
               })()}
 
-              {/* Quick amount buttons */}
+              {/* v2.10.147: Removed the quick amount buttons (500/1000/2000/5000
+                  and ↑100/↑500/↑1000). User said: "جو نیچے رقم 500 ہزار جو رقم
+                  انپٹ کے لیے لکھی ہوئی ہے اسے ختم کر کے اس کی جگہ اسے بڑا کر دو"
+                  — remove the amount buttons below and make the change display
+                  bigger in their place. The change display is now text-3xl
+                  font-black (much bigger and bolder than before).
+                  The cashier can still type any amount directly in the input
+                  field above, and the "Exact" button is kept for convenience. */}
               {!scannedCard && (
-                <>
-                  <div className="grid grid-cols-5 gap-1.5">
-                    <Button variant="default" size="sm" className="bg-emerald-600 hover:bg-emerald-700 h-8"
-                      onClick={() => { setPaidAmount(grandTotalWithServiceTax.toString()); setUnifiedInput(grandTotalWithServiceTax.toString()); }}>
-                      Exact
-                    </Button>
-                    {[500, 1000, 2000, 5000].map((amt) => (
-                      <Button key={amt} variant="outline" size="sm" className="h-8"
-                        onClick={() => { setPaidAmount(amt.toString()); setUnifiedInput(amt.toString()); }}>
-                        {amt}
-                      </Button>
-                    ))}
-                  </div>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    <Button variant="outline" size="sm" className="h-8"
-                      onClick={() => { const v = String(Math.ceil(grandTotalWithServiceTax / 100) * 100); setPaidAmount(v); setUnifiedInput(v); }}>
-                      ↑100
-                    </Button>
-                    <Button variant="outline" size="sm" className="h-8"
-                      onClick={() => { const v = String(Math.ceil(grandTotalWithServiceTax / 500) * 500); setPaidAmount(v); setUnifiedInput(v); }}>
-                      ↑500
-                    </Button>
-                    <Button variant="outline" size="sm" className="h-8"
-                      onClick={() => { const v = String(Math.ceil(grandTotalWithServiceTax / 1000) * 1000); setPaidAmount(v); setUnifiedInput(v); }}>
-                      ↑1000
-                    </Button>
-                  </div>
-                </>
+                <div className="grid grid-cols-1 gap-1.5">
+                  <Button variant="default" size="sm" className="bg-emerald-600 hover:bg-emerald-700 h-9"
+                    onClick={() => { setPaidAmount(grandTotalWithServiceTax.toString()); setUnifiedInput(grandTotalWithServiceTax.toString()); }}>
+                    Exact — {formatMoney(grandTotalWithServiceTax, currency)}
+                  </Button>
+                </div>
               )}
             </div>
           </div>
