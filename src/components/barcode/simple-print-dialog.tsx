@@ -322,32 +322,47 @@ function SimplePrintDialogBody({ product, shopName, shopLogo, onClose }: SimpleP
     let stickersHtml: string;
     let pageStyle: string;
 
-    if (perRow > 1 && savedPrinterType !== "a4") {
-      // Multi-sticker per row layout (Triple/Double/Quad)
+    // v2.10.149: COMPLETELY REWROTE the multi-sticker layout.
+    //   Previous versions used CSS flex (display:flex) which is unreliable
+    //   in print media — some browsers/printers don't render flex correctly
+    //   in print, causing stickers to stack vertically instead of side by
+    //   side. Now uses a TABLE-based layout which is the MOST reliable for
+    //   print media.
+    //   Also removed the savedPrinterType !== "a4" condition — if the user
+    //   selected Triple/Double/Quad, ALWAYS use multi-sticker layout
+    //   regardless of printerType.
+    //   User: "ٹرپل پر کلک کر کے پرنٹ کمانڈ کے لیے جاتے ہیں تو جو پرنٹ
+    //   کمانڈ ہے اس پر سنگل لائن ہی اتا ہے ... جب کہ ٹرپل لائن ہو جانا
+    //   چاہیے ... ایک لائن کے اندر بڑے رول پر تین سٹکر پرنٹ بیک وقت کر سکیں"
+    if (perRow > 1) {
+      // Multi-sticker per row layout (Triple/Double/Quad) — TABLE-BASED
       const pageWidthMm = widthMm * perRow;
       const totalRows = Math.ceil(count / perRow);
-      const rows: string[] = [];
+
+      // Build table rows
+      const tableRows: string[] = [];
       let idx = 0;
       for (let row = 0; row < totalRows; row++) {
-        const rowStickers: string[] = [];
+        const cells: string[] = [];
         for (let col = 0; col < perRow; col++) {
           if (idx < count) {
-            rowStickers.push(`<div class="sticker-cell">${stickerHtml}</div>`);
+            cells.push(`<td class="sticker-cell">${stickerHtml}</td>`);
             idx++;
           } else {
-            rowStickers.push(`<div class="sticker-cell empty"></div>`);
+            cells.push(`<td class="sticker-cell empty"></td>`);
           }
         }
-        rows.push(`<div class="sticker-row">${rowStickers.join("")}</div>`);
+        tableRows.push(`<tr>${cells.join("")}</tr>`);
       }
-      stickersHtml = `<div class="multi-sticker">${rows.join("")}</div>`;
+      stickersHtml = `<table class="sticker-table"><tbody>${tableRows.join("")}</tbody></table>`;
       pageStyle = `
         @page { size: ${pageWidthMm}mm ${heightMm}mm; margin: 0; }
-        .multi-sticker { width: ${pageWidthMm}mm; }
-        .sticker-row { display: flex; width: ${pageWidthMm}mm; height: ${heightMm}mm; page-break-after: always; }
-        .sticker-row:last-child { page-break-after: auto; }
-        .sticker-cell { width: ${widthMm}mm; height: ${heightMm}mm; overflow: hidden; }
-        .sticker-cell.empty { visibility: hidden; }
+        html, body { width: ${pageWidthMm}mm; margin: 0; padding: 0; }
+        .sticker-table { width: ${pageWidthMm}mm; border-collapse: collapse; table-layout: fixed; }
+        .sticker-table td { width: ${widthMm}mm; height: ${heightMm}mm; padding: 0; margin: 0; border: none; vertical-align: top; overflow: hidden; }
+        .sticker-table td.empty { visibility: hidden; }
+        .sticker-table tr { page-break-after: always; }
+        .sticker-table tr:last-child { page-break-after: auto; }
         .sticker { width: ${widthMm}mm; height: ${heightMm}mm; }
       `;
     } else if (savedPrinterType === "a4") {
@@ -362,8 +377,9 @@ function SimplePrintDialogBody({ product, shopName, shopLogo, onClose }: SimpleP
     // 5. Write the actual print HTML to the already-open window.
     try {
       win.document.open();
+      const modeLabel = perRow === 1 ? "Single" : perRow === 2 ? "Double" : perRow === 3 ? "Triple" : perRow === 4 ? "Quad" : "Multi";
       win.document.write(`
-        <html dir="ltr"><head><title>Sticker — ${esc(product!.name || "(unnamed)")}</title>
+        <html dir="ltr"><head><title>${modeLabel} (${perRow}/line) — ${esc(product!.name || "(unnamed)")}</title>
         <style>
           html, body { margin: 0; padding: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
           * { box-sizing: border-box; }
@@ -371,6 +387,7 @@ function SimplePrintDialogBody({ product, shopName, shopLogo, onClose }: SimpleP
           .sticker svg { display: block; max-width: 100%; height: auto; }
         </style></head>
         <body>${stickersHtml}
+        <!-- v2.10.149 diagnostic: mode=${modeLabel} perRow=${perRow} count=${count} widthMm=${widthMm} pageWidthMm=${widthMm * perRow} -->
         <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
         <script>
           var barcodeValue = '${(barcodeValue || "").replace(/'/g, "\\'")}';
