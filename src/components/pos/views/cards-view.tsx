@@ -24,6 +24,7 @@ import {
   Banknote,
   ShieldCheck,
   Edit,  // v2.10.114: Edit Sale button in card details purchase history
+  CalendarClock,  // v2.10.150: Payment Status / Aging report
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -137,6 +138,15 @@ export function CardsView({ userRole }: CardsViewProps) {
   const [txDialogOpen, setTxDialogOpen] = React.useState(false);
   const [txForm, setTxForm] = React.useState(emptyTxForm);
   const [txSaving, setTxSaving] = React.useState(false);
+
+  // v2.10.150: Payment Status / Aging report state
+  const [agingOpen, setAgingOpen] = React.useState(false);
+  const [agingData, setAgingData] = React.useState<{
+    report: any[];
+    summary: any;
+  } | null>(null);
+  const [agingLoading, setAgingLoading] = React.useState(false);
+  const [agingFilter, setAgingFilter] = React.useState<string>("ALL");
 
   const loadCards = React.useCallback(async () => {
     setLoading(true);
@@ -576,6 +586,31 @@ export function CardsView({ userRole }: CardsViewProps) {
         <div className="flex gap-2">
           <Button variant="outline" onClick={loadCards}>
             <RefreshCw className="w-4 h-4 mr-2" /> Refresh
+          </Button>
+          {/* v2.10.150: Payment Status button — shows which cards have unpaid
+              balances by month (current, 1 month, 2 months, 3+ months, paid).
+              User: "شاپ کارڈ کے اندر نا ہم نے ایک علیحدہ مینیو ایڈ کرنا ہے
+              دیکھنے کے لیے کی شاپ کارڈ کون سے اس منتھ کے اندر پیڑ ہوئے ہیں
+              اور کون سے ابھی تک نہیں ہوئے اور پرانے کون سے پیڈ ابھی تک نہیں
+              ہوئے" */}
+          <Button
+            variant="outline"
+            onClick={async () => {
+              setAgingOpen(true);
+              setAgingLoading(true);
+              setAgingFilter("ALL");
+              try {
+                const res = await fetch("/api/cards/aging", { cache: "no-store" });
+                const data = await res.json();
+                setAgingData(data);
+              } catch {
+                toast.error("Failed to load payment status");
+              } finally {
+                setAgingLoading(false);
+              }
+            }}
+          >
+            <CalendarClock className="w-4 h-4 mr-2" /> Payment Status
           </Button>
           {canManage && (
             <Button
@@ -1492,6 +1527,148 @@ export function CardsView({ userRole }: CardsViewProps) {
             >
               {txSaving ? "Saving..." : "Save Transaction"}
             </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* v2.10.150: Payment Status / Aging Report Dialog
+          Shows which cards have unpaid balances by month.
+          User: "شاپ کارڈ کے اندر نا ہم نے ایک علیحدہ مینیو ایڈ کرنا ہے
+          دیکھنے کے لیے کی شاپ کارڈ کون سے اس منتھ کے اندر پیڑ ہوئے ہیں
+          اور کون سے ابھی تک نہیں ہوئے اور پرانے کون سے پیڈ ابھی تک نہیں
+          ہوئے" */}
+      <Dialog open={agingOpen} onOpenChange={(o) => !o && setAgingOpen(false)}>
+        <DialogContent className="max-w-4xl max-h-[85vh] flex flex-col">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <CalendarClock className="w-5 h-5 text-emerald-600" />
+              Payment Status — ادائیگی کی صورتحال
+            </DialogTitle>
+          </DialogHeader>
+
+          {agingLoading ? (
+            <div className="flex items-center justify-center py-12">
+              <RefreshCw className="w-6 h-6 animate-spin text-emerald-600 mr-2" />
+              <span className="text-sm">Loading payment status...</span>
+            </div>
+          ) : agingData ? (
+            <div className="flex-1 overflow-y-auto space-y-3">
+              {/* Summary cards */}
+              <div className="grid grid-cols-3 md:grid-cols-6 gap-2">
+                <div className={`rounded-lg p-2 text-center border-2 ${agingFilter === "CURRENT" ? "border-amber-500 bg-amber-50" : "border-muted"}`}>
+                  <div className="text-[10px] font-medium text-muted-foreground">This Month</div>
+                  <div className="text-lg font-bold text-amber-700">{agingData.summary.currentMonth}</div>
+                  <div className="text-[9px] text-muted-foreground">{formatMoney(agingData.summary.currentMonthAmount, currency)}</div>
+                </div>
+                <div className={`rounded-lg p-2 text-center border-2 ${agingFilter === "MONTH1" ? "border-orange-500 bg-orange-50" : "border-muted"}`}>
+                  <div className="text-[10px] font-medium text-muted-foreground">1 Month</div>
+                  <div className="text-lg font-bold text-orange-700">{agingData.summary.month1}</div>
+                  <div className="text-[9px] text-muted-foreground">{formatMoney(agingData.summary.month1Amount, currency)}</div>
+                </div>
+                <div className={`rounded-lg p-2 text-center border-2 ${agingFilter === "MONTH2" ? "border-red-500 bg-red-50" : "border-muted"}`}>
+                  <div className="text-[10px] font-medium text-muted-foreground">2 Months</div>
+                  <div className="text-lg font-bold text-red-700">{agingData.summary.month2}</div>
+                  <div className="text-[9px] text-muted-foreground">{formatMoney(agingData.summary.month2Amount, currency)}</div>
+                </div>
+                <div className={`rounded-lg p-2 text-center border-2 ${agingFilter === "MONTH3_PLUS" ? "border-red-700 bg-red-100" : "border-muted"}`}>
+                  <div className="text-[10px] font-medium text-muted-foreground">3+ Months</div>
+                  <div className="text-lg font-bold text-red-800">{agingData.summary.month3Plus}</div>
+                  <div className="text-[9px] text-muted-foreground">{formatMoney(agingData.summary.month3PlusAmount, currency)}</div>
+                </div>
+                <div className={`rounded-lg p-2 text-center border-2 ${agingFilter === "PAID" ? "border-emerald-500 bg-emerald-50" : "border-muted"}`}>
+                  <div className="text-[10px] font-medium text-muted-foreground">Paid — ادا</div>
+                  <div className="text-lg font-bold text-emerald-700">{agingData.summary.paid}</div>
+                  <div className="text-[9px] text-muted-foreground">Settled</div>
+                </div>
+                <div className={`rounded-lg p-2 text-center border-2 ${agingFilter === "ALL" ? "border-blue-500 bg-blue-50" : "border-muted"}`}>
+                  <div className="text-[10px] font-medium text-muted-foreground">Total</div>
+                  <div className="text-lg font-bold text-blue-700">{agingData.summary.total}</div>
+                  <div className="text-[9px] text-muted-foreground">{formatMoney(agingData.summary.totalUnpaidAmount, currency)}</div>
+                </div>
+              </div>
+
+              {/* Filter buttons */}
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  { val: "ALL", label: "All", color: "border-blue-500 bg-blue-50 text-blue-700" },
+                  { val: "CURRENT", label: "This Month Unpaid", color: "border-amber-500 bg-amber-50 text-amber-700" },
+                  { val: "MONTH1", label: "1 Month Old", color: "border-orange-500 bg-orange-50 text-orange-700" },
+                  { val: "MONTH2", label: "2 Months Old", color: "border-red-500 bg-red-50 text-red-700" },
+                  { val: "MONTH3_PLUS", label: "3+ Months Old", color: "border-red-700 bg-red-100 text-red-800" },
+                  { val: "PAID", label: "Paid — ادا شدہ", color: "border-emerald-500 bg-emerald-50 text-emerald-700" },
+                ].map((f) => (
+                  <button
+                    key={f.val}
+                    onClick={() => setAgingFilter(f.val)}
+                    className={`px-3 py-1 rounded text-xs font-medium border-2 transition-colors ${
+                      agingFilter === f.val ? f.color : "border-muted hover:border-gray-300"
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Card list */}
+              <div className="rounded-lg border overflow-hidden">
+                <div className="max-h-[40vh] overflow-y-auto">
+                  <Table>
+                    <TableHeader className="sticky top-0 bg-muted z-10">
+                      <TableRow>
+                        <TableHead className="text-xs">Name</TableHead>
+                        <TableHead className="text-xs">Card #</TableHead>
+                        <TableHead className="text-xs text-right">Current</TableHead>
+                        <TableHead className="text-xs text-right">1 Mo</TableHead>
+                        <TableHead className="text-xs text-right">2 Mo</TableHead>
+                        <TableHead className="text-xs text-right">3+ Mo</TableHead>
+                        <TableHead className="text-xs text-right">Total Unpaid</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {agingData.report
+                        .filter((r: any) => {
+                          if (agingFilter === "ALL") return true;
+                          if (agingFilter === "PAID") return r.isPaid;
+                          return r.category === agingFilter;
+                        })
+                        .map((r: any) => (
+                          <TableRow
+                            key={r.id}
+                            className={r.isPaid ? "bg-emerald-50/30" : r.category === "MONTH3_PLUS" ? "bg-red-50/40" : r.category === "MONTH2" ? "bg-red-50/30" : r.category === "MONTH1" ? "bg-orange-50/30" : "bg-amber-50/30"}
+                          >
+                            <TableCell className="text-xs font-medium py-1.5">{r.name}</TableCell>
+                            <TableCell className="text-[10px] text-muted-foreground py-1.5">{r.cardNumber}</TableCell>
+                            <TableCell className="text-right text-xs py-1.5">{r.currentMonth > 0 ? formatMoney(r.currentMonth, currency) : "—"}</TableCell>
+                            <TableCell className="text-right text-xs py-1.5">{r.month1 > 0 ? formatMoney(r.month1, currency) : "—"}</TableCell>
+                            <TableCell className="text-right text-xs py-1.5">{r.month2 > 0 ? formatMoney(r.month2, currency) : "—"}</TableCell>
+                            <TableCell className="text-right text-xs py-1.5">{r.month3Plus > 0 ? formatMoney(r.month3Plus, currency) : "—"}</TableCell>
+                            <TableCell className={`text-right text-xs font-bold py-1.5 ${r.isPaid ? "text-emerald-700" : "text-red-700"}`}>
+                              {r.isPaid ? "PAID" : formatMoney(r.totalUnpaid, currency)}
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      {agingData.report.filter((r: any) => {
+                        if (agingFilter === "ALL") return true;
+                        if (agingFilter === "PAID") return r.isPaid;
+                        return r.category === agingFilter;
+                      }).length === 0 && (
+                        <TableRow>
+                          <TableCell colSpan={7} className="text-center text-sm text-muted-foreground py-8">
+                            No cards in this category
+                          </TableCell>
+                        </TableRow>
+                      )}
+                    </TableBody>
+                  </Table>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="text-center py-8 text-muted-foreground">No data available</div>
+          )}
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAgingOpen(false)}>Close</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
