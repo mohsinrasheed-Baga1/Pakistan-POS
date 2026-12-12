@@ -308,12 +308,20 @@ function SimplePrintDialogBody({ product, shopName, shopLogo, onClose }: SimpleP
     const stickerHtml = buildPrintStickerHtml();
     const perRow = effectiveStickersPerRow;
 
-    // v2.10.145: Debug toast — shows the user what stickersPerRow value is
-    //   actually being used for this print. Helps diagnose cases where the
-    //   saved setting isn't being applied.
-    //   User: "ایک لائن کے اندر تین پرنٹ نہیں ہو رہے سٹکر"
+    // v2.10.151: CRITICAL FIX — when Triple/Double/Quad is selected, always
+    //   generate enough stickers to fill COMPLETE rows. Previously, if count=1
+    //   and perRow=3, only 1 sticker was generated + 2 empty cells (invisible).
+    //   So the user saw only 1 sticker even though Triple was selected.
+    //   Now: round count UP to the nearest multiple of perRow, so every row
+    //   is fully filled with stickers. For count=1 + Triple → 3 stickers.
+    //   User: "ٹرپل لائن میں سنگل لائن کے اندر ٹرپل سکر نہیں ا رہے بلکہ
+    //   سنگل ہی ا رہا ہے"
+    const effectiveCount = perRow > 1
+      ? Math.max(count, perRow * Math.ceil(count / perRow))
+      : count;
+
     toast.info(
-      `Printing ${count} sticker(s) — ${perRow} per line` +
+      `Printing ${effectiveCount} sticker(s) — ${perRow} per line` +
       (perRow > 1 ? ` (${perRow === 2 ? "Double" : perRow === 3 ? "Triple" : perRow === 4 ? "Quad" : "Multi"})` : " (Single)") +
       ` · page width ${widthMm * perRow}mm`,
       { duration: 4000 }
@@ -337,15 +345,15 @@ function SimplePrintDialogBody({ product, shopName, shopLogo, onClose }: SimpleP
     if (perRow > 1) {
       // Multi-sticker per row layout (Triple/Double/Quad) — TABLE-BASED
       const pageWidthMm = widthMm * perRow;
-      const totalRows = Math.ceil(count / perRow);
+      const totalRows = Math.ceil(effectiveCount / perRow);
 
-      // Build table rows
+      // Build table rows — use effectiveCount so every row is fully filled
       const tableRows: string[] = [];
       let idx = 0;
       for (let row = 0; row < totalRows; row++) {
         const cells: string[] = [];
         for (let col = 0; col < perRow; col++) {
-          if (idx < count) {
+          if (idx < effectiveCount) {
             cells.push(`<td class="sticker-cell">${stickerHtml}</td>`);
             idx++;
           } else {

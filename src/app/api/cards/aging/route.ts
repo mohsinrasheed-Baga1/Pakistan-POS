@@ -92,6 +92,14 @@ export async function GET() {
       const totalUnpaid = currentMonth + month1 + month2 + month3Plus;
       const isPaid = totalUnpaid <= 0.01; // tolerance for float
 
+      // v2.10.151: Include last payment info for the detailed view
+      const lastPayment = card.transactions
+        .filter((t) => creditTypes.includes(t.type))
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())[0];
+      const lastPurchase = card.transactions
+        .filter((t) => debitTypes.includes(t.type))
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())[0];
+
       return {
         id: card.id,
         name: card.name,
@@ -107,6 +115,12 @@ export async function GET() {
         month3Plus,
         totalUnpaid,
         isPaid,
+        // v2.10.151: Last payment + last purchase info
+        lastPaymentDate: lastPayment ? lastPayment.createdAt : null,
+        lastPaymentAmount: lastPayment ? lastPayment.amount : 0,
+        lastPaymentDesc: lastPayment ? (lastPayment.description || lastPayment.note || "") : "",
+        lastPurchaseDate: lastPurchase ? lastPurchase.createdAt : null,
+        lastPurchaseAmount: lastPurchase ? lastPurchase.amount : 0,
         category: isPaid
           ? "PAID"
           : month3Plus > 0

@@ -1538,7 +1538,7 @@ export function CardsView({ userRole }: CardsViewProps) {
           اور کون سے ابھی تک نہیں ہوئے اور پرانے کون سے پیڈ ابھی تک نہیں
           ہوئے" */}
       <Dialog open={agingOpen} onOpenChange={(o) => !o && setAgingOpen(false)}>
-        <DialogContent className="max-w-4xl max-h-[85vh] flex flex-col">
+        <DialogContent className="max-w-6xl max-h-[92vh] flex flex-col">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <CalendarClock className="w-5 h-5 text-emerald-600" />
@@ -1555,46 +1555,58 @@ export function CardsView({ userRole }: CardsViewProps) {
             <div className="flex-1 overflow-y-auto space-y-3">
               {/* Summary cards */}
               <div className="grid grid-cols-3 md:grid-cols-6 gap-2">
-                <div className={`rounded-lg p-2 text-center border-2 ${agingFilter === "CURRENT" ? "border-amber-500 bg-amber-50" : "border-muted"}`}>
+                <button
+                  onClick={() => setAgingFilter(agingFilter === "CURRENT" ? "ALL" : "CURRENT")}
+                  className={`rounded-lg p-2 text-center border-2 transition-colors ${agingFilter === "CURRENT" ? "border-amber-500 bg-amber-50" : "border-muted hover:border-amber-300"}`}>
                   <div className="text-[10px] font-medium text-muted-foreground">This Month</div>
                   <div className="text-lg font-bold text-amber-700">{agingData.summary.currentMonth}</div>
                   <div className="text-[9px] text-muted-foreground">{formatMoney(agingData.summary.currentMonthAmount, currency)}</div>
-                </div>
-                <div className={`rounded-lg p-2 text-center border-2 ${agingFilter === "MONTH1" ? "border-orange-500 bg-orange-50" : "border-muted"}`}>
+                </button>
+                <button
+                  onClick={() => setAgingFilter(agingFilter === "MONTH1" ? "ALL" : "MONTH1")}
+                  className={`rounded-lg p-2 text-center border-2 transition-colors ${agingFilter === "MONTH1" ? "border-orange-500 bg-orange-50" : "border-muted hover:border-orange-300"}`}>
                   <div className="text-[10px] font-medium text-muted-foreground">1 Month</div>
                   <div className="text-lg font-bold text-orange-700">{agingData.summary.month1}</div>
                   <div className="text-[9px] text-muted-foreground">{formatMoney(agingData.summary.month1Amount, currency)}</div>
-                </div>
-                <div className={`rounded-lg p-2 text-center border-2 ${agingFilter === "MONTH2" ? "border-red-500 bg-red-50" : "border-muted"}`}>
+                </button>
+                <button
+                  onClick={() => setAgingFilter(agingFilter === "MONTH2" ? "ALL" : "MONTH2")}
+                  className={`rounded-lg p-2 text-center border-2 transition-colors ${agingFilter === "MONTH2" ? "border-red-500 bg-red-50" : "border-muted hover:border-red-300"}`}>
                   <div className="text-[10px] font-medium text-muted-foreground">2 Months</div>
                   <div className="text-lg font-bold text-red-700">{agingData.summary.month2}</div>
                   <div className="text-[9px] text-muted-foreground">{formatMoney(agingData.summary.month2Amount, currency)}</div>
-                </div>
-                <div className={`rounded-lg p-2 text-center border-2 ${agingFilter === "MONTH3_PLUS" ? "border-red-700 bg-red-100" : "border-muted"}`}>
+                </button>
+                <button
+                  onClick={() => setAgingFilter(agingFilter === "MONTH3_PLUS" ? "ALL" : "MONTH3_PLUS")}
+                  className={`rounded-lg p-2 text-center border-2 transition-colors ${agingFilter === "MONTH3_PLUS" ? "border-red-700 bg-red-100" : "border-muted hover:border-red-400"}`}>
                   <div className="text-[10px] font-medium text-muted-foreground">3+ Months</div>
                   <div className="text-lg font-bold text-red-800">{agingData.summary.month3Plus}</div>
                   <div className="text-[9px] text-muted-foreground">{formatMoney(agingData.summary.month3PlusAmount, currency)}</div>
-                </div>
-                <div className={`rounded-lg p-2 text-center border-2 ${agingFilter === "PAID" ? "border-emerald-500 bg-emerald-50" : "border-muted"}`}>
+                </button>
+                <button
+                  onClick={() => setAgingFilter(agingFilter === "PAID" ? "ALL" : "PAID")}
+                  className={`rounded-lg p-2 text-center border-2 transition-colors ${agingFilter === "PAID" ? "border-emerald-500 bg-emerald-50" : "border-muted hover:border-emerald-300"}`}>
                   <div className="text-[10px] font-medium text-muted-foreground">Paid — ادا</div>
                   <div className="text-lg font-bold text-emerald-700">{agingData.summary.paid}</div>
                   <div className="text-[9px] text-muted-foreground">Settled</div>
-                </div>
-                <div className={`rounded-lg p-2 text-center border-2 ${agingFilter === "ALL" ? "border-blue-500 bg-blue-50" : "border-muted"}`}>
+                </button>
+                <button
+                  onClick={() => setAgingFilter("ALL")}
+                  className={`rounded-lg p-2 text-center border-2 transition-colors ${agingFilter === "ALL" ? "border-blue-500 bg-blue-50" : "border-muted hover:border-blue-300"}`}>
                   <div className="text-[10px] font-medium text-muted-foreground">Total</div>
                   <div className="text-lg font-bold text-blue-700">{agingData.summary.total}</div>
                   <div className="text-[9px] text-muted-foreground">{formatMoney(agingData.summary.totalUnpaidAmount, currency)}</div>
-                </div>
+                </button>
               </div>
 
               {/* Filter buttons */}
               <div className="flex flex-wrap gap-1.5">
                 {[
-                  { val: "ALL", label: "All", color: "border-blue-500 bg-blue-50 text-blue-700" },
-                  { val: "CURRENT", label: "This Month Unpaid", color: "border-amber-500 bg-amber-50 text-amber-700" },
-                  { val: "MONTH1", label: "1 Month Old", color: "border-orange-500 bg-orange-50 text-orange-700" },
-                  { val: "MONTH2", label: "2 Months Old", color: "border-red-500 bg-red-50 text-red-700" },
-                  { val: "MONTH3_PLUS", label: "3+ Months Old", color: "border-red-700 bg-red-100 text-red-800" },
+                  { val: "ALL", label: "All — سب", color: "border-blue-500 bg-blue-50 text-blue-700" },
+                  { val: "CURRENT", label: "This Month Unpaid — اس مہینہ", color: "border-amber-500 bg-amber-50 text-amber-700" },
+                  { val: "MONTH1", label: "1 Month Old — ایک مہینہ", color: "border-orange-500 bg-orange-50 text-orange-700" },
+                  { val: "MONTH2", label: "2 Months Old — دو مہینہ", color: "border-red-500 bg-red-50 text-red-700" },
+                  { val: "MONTH3_PLUS", label: "3+ Months Old — تین سے زیادہ", color: "border-red-700 bg-red-100 text-red-800" },
                   { val: "PAID", label: "Paid — ادا شدہ", color: "border-emerald-500 bg-emerald-50 text-emerald-700" },
                 ].map((f) => (
                   <button
@@ -1609,19 +1621,21 @@ export function CardsView({ userRole }: CardsViewProps) {
                 ))}
               </div>
 
-              {/* Card list */}
+              {/* Card list — v2.10.151: Bigger table with more columns */}
               <div className="rounded-lg border overflow-hidden">
-                <div className="max-h-[40vh] overflow-y-auto">
+                <div className="max-h-[55vh] overflow-y-auto">
                   <Table>
                     <TableHeader className="sticky top-0 bg-muted z-10">
                       <TableRow>
-                        <TableHead className="text-xs">Name</TableHead>
+                        <TableHead className="text-xs">Name — نام</TableHead>
                         <TableHead className="text-xs">Card #</TableHead>
-                        <TableHead className="text-xs text-right">Current</TableHead>
-                        <TableHead className="text-xs text-right">1 Mo</TableHead>
-                        <TableHead className="text-xs text-right">2 Mo</TableHead>
-                        <TableHead className="text-xs text-right">3+ Mo</TableHead>
-                        <TableHead className="text-xs text-right">Total Unpaid</TableHead>
+                        <TableHead className="text-xs text-right">Current — اس مہینہ</TableHead>
+                        <TableHead className="text-xs text-right">1 Mo — ایک مہینہ</TableHead>
+                        <TableHead className="text-xs text-right">2 Mo — دو مہینہ</TableHead>
+                        <TableHead className="text-xs text-right">3+ Mo — تین+</TableHead>
+                        <TableHead className="text-xs text-right">Total Unpaid — کل بقایا</TableHead>
+                        <TableHead className="text-xs">Last Payment — آخری ادائیگی</TableHead>
+                        <TableHead className="text-xs">Last Purchase — آخری خرید</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -1645,6 +1659,22 @@ export function CardsView({ userRole }: CardsViewProps) {
                             <TableCell className={`text-right text-xs font-bold py-1.5 ${r.isPaid ? "text-emerald-700" : "text-red-700"}`}>
                               {r.isPaid ? "PAID" : formatMoney(r.totalUnpaid, currency)}
                             </TableCell>
+                            <TableCell className="text-[10px] py-1.5">
+                              {r.lastPaymentDate ? (
+                                <div>
+                                  <div className="font-medium text-emerald-700">{formatMoney(r.lastPaymentAmount, currency)}</div>
+                                  <div className="text-muted-foreground">{new Date(r.lastPaymentDate).toLocaleDateString("en-PK", { day: "2-digit", month: "short", year: "2-digit" })}</div>
+                                </div>
+                              ) : "—"}
+                            </TableCell>
+                            <TableCell className="text-[10px] py-1.5">
+                              {r.lastPurchaseDate ? (
+                                <div>
+                                  <div className="font-medium text-rose-700">{formatMoney(r.lastPurchaseAmount, currency)}</div>
+                                  <div className="text-muted-foreground">{new Date(r.lastPurchaseDate).toLocaleDateString("en-PK", { day: "2-digit", month: "short", year: "2-digit" })}</div>
+                                </div>
+                              ) : "—"}
+                            </TableCell>
                           </TableRow>
                         ))}
                       {agingData.report.filter((r: any) => {
@@ -1653,8 +1683,8 @@ export function CardsView({ userRole }: CardsViewProps) {
                         return r.category === agingFilter;
                       }).length === 0 && (
                         <TableRow>
-                          <TableCell colSpan={7} className="text-center text-sm text-muted-foreground py-8">
-                            No cards in this category
+                          <TableCell colSpan={9} className="text-center text-sm text-muted-foreground py-8">
+                            No cards in this category — اس زمرے میں کوئی کارڈ نہیں
                           </TableCell>
                         </TableRow>
                       )}
@@ -1668,7 +1698,7 @@ export function CardsView({ userRole }: CardsViewProps) {
           )}
 
           <DialogFooter>
-            <Button variant="outline" onClick={() => setAgingOpen(false)}>Close</Button>
+            <Button variant="outline" onClick={() => setAgingOpen(false)}>Close — بند کریں</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
