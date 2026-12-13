@@ -436,23 +436,8 @@ export function SalesView() {
         open={receiptOpen}
         onOpenChange={setReceiptOpen}
         onEdit={canEdit ? async (sale: any) => {
-          // v2.10.133: CRITICAL FIX — was using broken localStorage +
-          // CustomEvent approach that POS view NEVER listened to.
-          // Now directly loads items into cart + navigates to POS,
-          // same pattern as cards-view.tsx editSaleFromCard.
           if (!sale?.id) return;
-
-          // Close receipt IMMEDIATELY
-          setReceiptOpen(false);
-          setSelected(null);
-          setCanEdit(false);
-
-          // v2.10.143: Use shared aggressiveRadixCleanup utility
-          //   User: "اکثر اسی طرح سیم پرانا مسئلہ بھی شو کر دیتا ہے"
-          aggressiveRadixCleanup();
-
           toast.info("Loading sale for editing...");
-
           try {
             // 1. Return the original sale
             const returnRes = await fetch(`/api/sales/${sale.id}/return`, {
@@ -465,81 +450,16 @@ export function SalesView() {
               toast.error(d.error || "Failed to return sale");
               return;
             }
-
-            // 2. Clear cart
-            cart.clear();
-            aggressiveRadixCleanup();
-
-            // 3. Load items + navigate to POS
-            const items = sale.items || [];
-            // v2.10.135: Use setTimeout(300) instead of requestAnimationFrame
-            //   to give Radix Dialog time to fully clean up its portals.
-            //   requestAnimationFrame fires too fast — Radix hasn't finished
-            //   removing its overlay from document.body yet.
-            setTimeout(() => {
-              const batchItems = items.map((it: any) => ({
-                product: {
-                  id: it.productId || it.id,
-                  name: it.name || "Unknown",
-                  barcode: it.barcode || "",
-                  salePrice: it.price || 0,
-                  costPrice: it.costPrice || 0,
-                  stock: 9999,
-                  unit: it.unit || "piece",
-                  wholesalePrice: 0,
-                  shopkeeperPrice: 0,
-                  taxRate: 0,
-                  active: true,
-                  hasBarcode: !!it.barcode,
-                  barcodeType: "CODE128",
-                  minStock: 0,
-                  categoryId: null,
-                  vendorId: null,
-                  storeStock: 0,
-                  image: null,
-                  expiryDate: null,
-                  manufacturingDate: null,
-                  packBarcode: null,
-                  packQuantity: 0,
-                  packPrice: 0,
-                  productCode: null,
-                  barcodeSvg: null,
-                  barcodePng: null,
-                  barcodeVerified: false,
-                  stickerSize: "50x30",
-                  packingDate: null,
-                  inventorySource: "SHOP",
-                  linkedStoreProductId: null,
-                } as any,
-                qty: it.quantity,
-              }));
-              try {
-                cart.batchAddItems(batchItems);
-              } catch (e) {
-                console.warn("Failed to load items:", e);
-              }
-              if (sale.customerName && cart.setCustomerName) cart.setCustomerName(sale.customerName);
-              if (sale.customerPhone && cart.setCustomerPhone) cart.setCustomerPhone(sale.customerPhone);
-              // Navigate to POS
-              setView("pos");
-
-              // v2.10.143: Use shared aggressiveRadixCleanup utility after setView.
-              //   This catches any Radix leftovers that appeared during the view
-              //   transition. Also focus the search bar so user can immediately type.
-              setTimeout(() => {
-                aggressiveRadixCleanup();
-                // Try to focus search bar in POS view
-                const searchInput = document.querySelector('input[placeholder*="Search"]') as HTMLInputElement;
-                if (searchInput) {
-                  searchInput.disabled = false;
-                  searchInput.readOnly = false;
-                  searchInput.style.pointerEvents = "auto";
-                  searchInput.focus();
-                }
-              }, 200);
-
-              toast.success(`Loaded ${items.length} item(s) into cart for editing.`);
-            }, 300);
+            // v2.10.152: PAGE RELOAD approach — guaranteed to fix the hang.
+            //   Store sale items in sessionStorage and reload. app-shell reads
+            //   on mount, sets view to pos, loads cart. Fresh DOM = no Radix.
+            sessionStorage.setItem("editSaleData", JSON.stringify({
+              items: sale.items || [],
+              customerName: sale.customerName || "",
+              customerPhone: sale.customerPhone || "",
+              cardId: sale.cardId || null,
+            }));
+            window.location.reload();
           } catch (e: any) {
             toast.error("Failed to edit sale: " + (e?.message || "Unknown"));
           }

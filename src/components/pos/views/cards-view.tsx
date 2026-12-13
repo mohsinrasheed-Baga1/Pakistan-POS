@@ -392,27 +392,8 @@ export function CardsView({ userRole }: CardsViewProps) {
   const { setView } = useAppStore();
   async function editSaleFromCard(saleId: string) {
     try {
-      // v2.10.142: CRITICAL FIX — Edit Sale from card detail was freezing
-      //   the entire app. The previous fix (v2.10.131-135) used
-      //   requestAnimationFrame + immediate cleanup, but Radix Dialog
-      //   portals in document.body survive the unmount and keep
-      //   pointer-events:none on body. The sales-view.tsx fix uses
-      //   setTimeout(300) + a SECOND delayed cleanup at 200ms after
-      //   setView("pos"). cards-view was missing the second cleanup.
-      //   User: "ایڈٹ پر کلک کرنے کے بعد سارا سسٹم پورے کو پورا سافٹ وئر
-      //   کہیں پر ہم کلک نہیں کر سکتے یعنی سرچ میں کوئی چیز کاٹنی ہو یا
-      //   کہیں کے اوپر کچھ چینجنگ کرنے کی کوشش کر رہے ہیں تو وہ نہیں کر سکتے"
-      //
-      // v2.10.142→143: Use the shared aggressiveRadixCleanup utility instead
-      //   of inline cleanup. This does immediate cleanup + periodic re-cleanup
-      //   at 50/100/200/500/1000/2000ms + a MutationObserver that catches any
-      //   late-appearing Radix overlays. Much more robust than the old approach.
-      //   User: "اکثر اسی طرح سیم پرانا مسئلہ بھی شو کر دیتا ہے"
-      setDetailCard(null);
-      setReceiptSale(null);
-      aggressiveRadixCleanup();
-
       toast.info("Loading sale for editing...");
+
       // 1. Fetch full sale details
       const res = await fetch(`/api/sales/${saleId}`, { cache: "no-store" });
       if (!res.ok) { toast.error("Sale not found"); return; }
@@ -425,85 +406,24 @@ export function CardsView({ userRole }: CardsViewProps) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ reason: "Editing sale — returned for re-checkout", itemIds: [] }),
       });
-      const returnData = await returnRes.json();
       if (!returnRes.ok) {
-        toast.error(returnData.error || "Failed to return original sale");
+        const d = await returnRes.json();
+        toast.error(d.error || "Failed to return sale");
         return;
       }
 
-      // 3. Clear cart
-      cart.clear();
-      document.body.style.pointerEvents = "auto";
-      document.body.style.overflow = "auto";
-
-      // 4. Load items into cart + navigate to POS
-      // v2.10.142: Use setTimeout(300) instead of requestAnimationFrame.
-      //   requestAnimationFrame fires too fast — Radix hasn't finished
-      //   removing its overlay from document.body yet.
-      const items = sale.items || [];
-      setTimeout(() => {
-        const batchItems = items.map((it: any) => ({
-          product: {
-            id: it.productId || it.id,
-            name: it.name || "Unknown",
-            barcode: it.barcode || "",
-            salePrice: it.price || 0,
-            costPrice: it.costPrice || 0,
-            stock: 9999,
-            unit: it.unit || "piece",
-            wholesalePrice: 0,
-            shopkeeperPrice: 0,
-            taxRate: 0,
-            active: true,
-            hasBarcode: !!it.barcode,
-            barcodeType: "CODE128",
-            minStock: 0,
-            categoryId: null,
-            vendorId: null,
-            storeStock: 0,
-            image: null,
-            expiryDate: null,
-            manufacturingDate: null,
-            packBarcode: null,
-            packQuantity: 0,
-            packPrice: 0,
-            productCode: null,
-            barcodeSvg: null,
-            barcodePng: null,
-            barcodeVerified: false,
-            stickerSize: "50x30",
-            packingDate: null,
-            inventorySource: "SHOP",
-            linkedStoreProductId: null,
-          } as any,
-          qty: it.quantity,
-        }));
-        try {
-          cart.batchAddItems(batchItems);
-        } catch (e) {
-          console.warn("Failed to batch-load sale items:", e);
-        }
-        if (sale.customerName && cart.setCustomerName) cart.setCustomerName(sale.customerName);
-        if (sale.customerPhone && cart.setCustomerPhone) cart.setCustomerPhone(sale.customerPhone);
-        setView("pos");
-
-        // v2.10.143: Call aggressiveRadixCleanup again AFTER setView("pos").
-        //   This catches any Radix leftovers that appeared during the view
-        //   transition. Also focus the search bar so user can immediately type.
-        setTimeout(() => {
-          aggressiveRadixCleanup();
-          // Try to focus search bar in POS view
-          const searchInput = document.querySelector('input[placeholder*="Search"]') as HTMLInputElement;
-          if (searchInput) {
-            searchInput.disabled = false;
-            searchInput.readOnly = false;
-            searchInput.style.pointerEvents = "auto";
-            searchInput.focus();
-          }
-        }, 200);
-
-        toast.success(`Loaded ${items.length} item(s) into cart for editing.`);
-      }, 300);
+      // v2.10.152: PAGE RELOAD approach — guaranteed to fix the Edit Sale hang.
+      //   Store sale items in sessionStorage and reload the page. The app-shell
+      //   reads the data on mount, sets view to "pos", and loads items into cart.
+      //   User: "ایڈٹ پر ہم کلک کرتے ہیں وہ واپس پیج پر تو ا جاتا ہے لیکن
+      //   اسی طرح دوبارہ ہینگ ہونا ہو شروع ہو چکا ہے"
+      sessionStorage.setItem("editSaleData", JSON.stringify({
+        items: sale.items || [],
+        customerName: sale.customerName || "",
+        customerPhone: sale.customerPhone || "",
+        cardId: sale.cardId || null,
+      }));
+      window.location.reload();
     } catch (e: any) {
       toast.error("Failed to edit sale: " + (e?.message || "Unknown error"));
     }
@@ -594,7 +514,7 @@ export function CardsView({ userRole }: CardsViewProps) {
               اور کون سے ابھی تک نہیں ہوئے اور پرانے کون سے پیڈ ابھی تک نہیں
               ہوئے" */}
           <Button
-            variant="outline"
+            className="bg-purple-600 hover:bg-purple-700 text-white"
             onClick={async () => {
               setAgingOpen(true);
               setAgingLoading(true);
@@ -1698,6 +1618,9 @@ export function CardsView({ userRole }: CardsViewProps) {
           )}
 
           <DialogFooter>
+            <Button variant="outline" onClick={() => window.print()}>
+              <Printer className="w-4 h-4 mr-2" /> Print — پرنٹ
+            </Button>
             <Button variant="outline" onClick={() => setAgingOpen(false)}>Close — بند کریں</Button>
           </DialogFooter>
         </DialogContent>

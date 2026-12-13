@@ -28,7 +28,7 @@ import {
 import { useTheme } from "next-themes";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { useAppStore, type View } from "@/stores/use-pos-store";
+import { useAppStore, useCartStore, type View } from "@/stores/use-pos-store";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // v2.10.144: ViewErrorBoundary — catches render errors in any view so the
@@ -134,7 +134,89 @@ export function AppShell({ user, settings }: AppShellProps) {
   const router = useRouter();
   const { theme, setTheme } = useTheme();
   const [mounted, setMounted] = React.useState(false);
+  React.useEffect(() => {
+    // v2.10.152: Ctrl+P = print current page
+    //   User: "کسی بھی پیج کا پرنٹ بھی نکالا جا سکے کنٹرول بھی دبا کر"
+    const handleKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === "p") {
+        e.preventDefault();
+        window.print();
+      }
+    };
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
+  }, []);
+
   React.useEffect(() => setMounted(true), []);
+
+  // v2.10.152: Edit Sale recovery via PAGE RELOAD.
+  //   When the user clicks Edit Sale, the handler stores sale items in
+  //   sessionStorage and calls window.location.reload(). This useEffect
+  //   runs on mount (after reload), reads the stored data, sets view to
+  //   "pos", and loads items into cart.
+  //   This GUARANTEES a clean DOM — no leftover Radix overlays, no
+  //   pointer-events:none, no stuck body styles. The page reload clears
+  //   EVERYTHING.
+  //   User: "ایڈٹ پر ہم کلک کرتے ہیں وہ واپس پیج پر تو ا جاتا ہے لیکن
+  //   اسی طرح دوبارہ ہینگ ہونا ہو شروع ہو چکا ہے ... یہ بڑا پریشانی کا
+  //   مسئلہ ہے پھر سافٹ وئر ہمیں دوبارہ بند کر کے چلانا پڑتا ہے"
+  React.useEffect(() => {
+    try {
+      const editData = sessionStorage.getItem("editSaleData");
+      if (editData) {
+        const { items, customerName, customerPhone } = JSON.parse(editData);
+        sessionStorage.removeItem("editSaleData");
+        // Set view to POS
+        setView("pos");
+        // Load items into cart
+        const cart = useCartStore.getState();
+        cart.clear();
+        if (items && items.length > 0) {
+          const batchItems = items.map((it: any) => ({
+            product: {
+              id: it.productId || it.id,
+              name: it.name || "Unknown",
+              barcode: it.barcode || "",
+              salePrice: it.price || 0,
+              costPrice: it.costPrice || 0,
+              stock: 9999,
+              unit: it.unit || "piece",
+              wholesalePrice: 0,
+              shopkeeperPrice: 0,
+              taxRate: 0,
+              active: true,
+              hasBarcode: !!it.barcode,
+              barcodeType: "CODE128",
+              minStock: 0,
+              categoryId: null,
+              vendorId: null,
+              storeStock: 0,
+              image: null,
+              expiryDate: null,
+              manufacturingDate: null,
+              packBarcode: null,
+              packQuantity: 0,
+              packPrice: 0,
+              productCode: null,
+              barcodeSvg: null,
+              barcodePng: null,
+              barcodeVerified: false,
+              stickerSize: "50x30",
+              packingDate: null,
+              inventorySource: "SHOP",
+              linkedStoreProductId: null,
+            } as any,
+            qty: it.quantity,
+          }));
+          cart.batchAddItems(batchItems);
+          if (customerName && cart.setCustomerName) cart.setCustomerName(customerName);
+          if (customerPhone && cart.setCustomerPhone) cart.setCustomerPhone(customerPhone);
+        }
+      }
+    } catch (e) {
+      console.warn("[AppShell] Edit sale recovery error:", e);
+    }
+  }, [setView]);
 
   // v2.10.11: Collapsible sidebar state (persists in localStorage)
   const [sidebarCollapsed, setSidebarCollapsed] = React.useState(false);

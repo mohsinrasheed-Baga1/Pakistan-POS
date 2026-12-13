@@ -1211,134 +1211,37 @@ export function PosView({ settings }: PosViewProps) {
       return;
     }
     try {
-      // v2.10.132: CRITICAL FIX — close ALL dialogs IMMEDIATELY, BEFORE
-      // the fetch. The old code did `await fetch()` first, which meant
-      // the receipt dialog stayed open for 1-5 seconds during the fetch,
-      // blocking all interaction. User: "جب ایڈٹ پر ہم کلک کرتے ہیں تو
-      // سیم اسی طرح نا سرچ بار پر کلک نہیں ہو رہا"
-      setReceiptOpen(false);
-      setLastSale(null);
-      setCheckoutOpen(false);
-      setReturnOpen(false);
-      setCalcOpen(false);
-      setQtyOpen(false);
-      setLoadDialogOpen(false);
-      setWalletDialogOpen(false);
-      setPurchaseDialogOpen(false);
-      setCashInDialogOpen(false);
-      setBillPayDialogOpen(false);
+      toast.info("Loading sale for editing...");
 
-      // v2.10.143: Use shared aggressiveRadixCleanup utility — does immediate
-      //   cleanup + periodic re-cleanup at 50/100/200/500/1000/2000ms + a
-      //   MutationObserver that catches late-appearing Radix overlays.
-      //   User: "اکثر اسی طرح سیم پرانا مسئلہ بھی شو کر دیتا ہے"
-      aggressiveRadixCleanup();
-
-      toast.info("Loading items into cart for editing...");
-
-      // NOW do the fetch (receipt dialog is already closed)
+      // 1. Return the original sale
       const returnRes = await fetch(`/api/sales/${sale.id}/return`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ reason: "Editing sale — returned for re-checkout", itemIds: [] }),
       });
-      const returnData = await returnRes.json();
       if (!returnRes.ok) {
-        toast.error(returnData.error || "Failed to return original sale");
+        const d = await returnRes.json();
+        toast.error(d.error || "Failed to return sale");
         return;
       }
 
-      // Clear cart
-      cart.clear();
-      if (cart.setCustomerName) cart.setCustomerName("");
-      if (cart.setCustomerPhone) cart.setCustomerPhone("");
-
-      // v2.10.143: Re-run aggressive cleanup after cart clear
-      aggressiveRadixCleanup();
-
-      const items = sale.items || [];
-      // Use requestAnimationFrame for smoother UI update
-      requestAnimationFrame(() => {
-        const batchItems = items.map((it: any) => ({
-          product: {
-            id: it.productId || it.id,
-            name: it.name || "Unknown",
-            barcode: it.barcode || "",
-            salePrice: it.price || 0,
-            costPrice: it.costPrice || 0,
-            stock: 9999,
-            unit: it.unit || "piece",
-            wholesalePrice: 0,
-            shopkeeperPrice: 0,
-            taxRate: 0,
-            active: true,
-            hasBarcode: !!it.barcode,
-            barcodeType: "CODE128",
-            minStock: 0,
-            categoryId: null,
-            vendorId: null,
-            storeStock: 0,
-            image: null,
-            expiryDate: null,
-            manufacturingDate: null,
-            packBarcode: null,
-            packQuantity: 0,
-            packPrice: 0,
-            productCode: null,
-            barcodeSvg: null,
-            barcodePng: null,
-            barcodeVerified: false,
-            stickerSize: "50x30",
-            packingDate: null,
-            inventorySource: "SHOP",
-            linkedStoreProductId: null,
-          } as any,
-          qty: it.quantity,
-        }));
-
-        try {
-          cart.batchAddItems(batchItems);
-        } catch (e) {
-          console.warn("Failed to batch-load sale items into cart:", e);
-        }
-
-        if (sale.customerName && cart.setCustomerName) cart.setCustomerName(sale.customerName);
-        if (sale.customerPhone && cart.setCustomerPhone) cart.setCustomerPhone(sale.customerPhone);
-
-        if (sale.cardId) {
-          fetch(`/api/cards/${sale.cardId}`, { cache: "no-store" })
-            .then(r => r.json())
-            .then(cardData => {
-              if (cardData.card) {
-                setScannedCard(cardData.card);
-                if (cardData.card.type === "SHOP_KEEPER") cart.setSaleType("SHOPKEEPER");
-                else if (cardData.card.type === "WHOLESALE") cart.setSaleType("WHOLESALE");
-                else cart.setSaleType("RETAIL");
-              }
-            })
-            .catch(() => {});
-        }
-
-        loadProducts();
-
-        // v2.10.143: Final aggressive cleanup
-        aggressiveRadixCleanup();
-
-        toast.success(`Loaded ${items.length} item(s) into cart for editing.`);
-
-        // Focus search bar on next frame
-        requestAnimationFrame(() => {
-          if (searchRef.current) {
-            searchRef.current.disabled = false;
-            searchRef.current.readOnly = false;
-            searchRef.current.style.pointerEvents = "auto";
-            searchRef.current.focus();
-            searchRef.current.select();
-          }
-          // v2.10.143: One more cleanup pass after focus
-          aggressiveRadixCleanup();
-        });
-      });
+      // v2.10.152: PAGE RELOAD approach — guaranteed to fix the Edit Sale hang.
+      //   Previous versions (v2.10.131-151) tried to clean up Radix overlays
+      //   after closing the dialog, but the cleanup kept failing because Radix
+      //   re-applies pointer-events:none after our cleanup.
+      //   Now: store sale items in sessionStorage and reload the page. The
+      //   app-shell's mount useEffect reads the data, sets view to "pos",
+      //   and loads items into cart. A fresh page load clears ALL DOM state.
+      //   User: "ایڈٹ پر ہم کلک کرتے ہیں وہ واپس پیج پر تو ا جاتا ہے لیکن
+      //   اسی طرح دوبارہ ہینگ ہونا ہو شروع ہو چکا ہے ... پھر سافٹ وئر ہمیں
+      //   دوبارہ بند کر کے چلانا پڑتا ہے"
+      sessionStorage.setItem("editSaleData", JSON.stringify({
+        items: sale.items || [],
+        customerName: sale.customerName || "",
+        customerPhone: sale.customerPhone || "",
+        cardId: sale.cardId || null,
+      }));
+      window.location.reload();
     } catch (e: any) {
       toast.error("Failed to edit sale: " + (e?.message || "Unknown error"));
     }
