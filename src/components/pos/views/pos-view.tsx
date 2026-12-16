@@ -1792,8 +1792,12 @@ export function PosView({ settings }: PosViewProps) {
           )}
         </div>
 
-        {/* Cart section — DARK background + thick dark border for clear separation */}
-        <div className="lg:sticky lg:top-4 h-fit">
+        {/* Cart section — DARK background + thick dark border for clear separation
+            v2.10.154: Constrained to viewport height on large screens so the
+            total/checkout area is always visible without scrolling.
+            User: "کارٹ کا پیج کا سائز بڑا ہونے کی وجہ سے ہمیں کوڈ سکرول کر کے
+            نیچے چیک کرنا پڑتا ہے ٹوٹل پیمنٹ کتنی ہے" */}
+        <div className="lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:flex lg:flex-col">
           <Card className="border-2 border-emerald-700 bg-emerald-100 dark:bg-emerald-900/40 shadow-lg">
             <CardContent className="p-4 space-y-3">
               {/* v2.10.48: Pending Product Load Requests — shown at top of cart */}
@@ -1943,7 +1947,10 @@ export function PosView({ settings }: PosViewProps) {
                 </div>
               ) : (
                 <>
-                  <ScrollArea className="h-[40vh] pr-2">
+                  {/* v2.10.154: Changed from h-[40vh] to h-[25vh] max — on large
+                      screens 40vh was too tall, pushing totals below viewport.
+                      User: "پیج پوری سکرین پر پورا نہیں ا رہا" */}
+                  <ScrollArea className="h-[25vh] max-h-[300px] pr-2">
                     <div className="space-y-2">
                       {[...cart.items].reverse().map((item) => {
                         // v2.10.74: Per-item price override (e.g. wholesale price for one item)

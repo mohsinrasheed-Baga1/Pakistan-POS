@@ -1254,9 +1254,15 @@ function KpiCard({
     <Card className="overflow-hidden border-border/60 hover:shadow-md transition-shadow">
       <CardContent className="p-5">
         <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <p className="text-sm text-muted-foreground">{title}</p>
-            <p className="text-2xl font-bold tracking-tight mt-1 truncate">
+            {/* v2.10.154: Changed from text-2xl truncate to text-xl break-all.
+                truncate was cutting off long numbers (e.g. "Rs 2,493,10...")
+                so the user couldn't see the total. Now uses break-all so
+                long numbers wrap instead of being truncated.
+                User: "سیل کے ورڈ بڑے ہونے کی وجہ سے ٹوٹل ورڈ ہمیں دکھائی
+                نہیں دیکھتے" */}
+            <p className="text-xl font-bold tracking-tight mt-1 break-all">
               {value}
             </p>
             {subtitle && (
