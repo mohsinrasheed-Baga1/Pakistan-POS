@@ -400,32 +400,29 @@ export function CardsView({ userRole }: CardsViewProps) {
       const data = await res.json();
       const sale = data.sale || data;
 
-      // 2. Mark original sale as returned
-      const returnRes = await fetch(`/api/sales/${sale.id}/return`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ reason: "Editing sale — returned for re-checkout", itemIds: [] }),
-      });
-      if (!returnRes.ok) {
-        const d = await returnRes.json();
-        toast.error(d.error || "Failed to return sale");
-        return;
+      // 2. Return the original sale (best-effort)
+      try {
+        await fetch(`/api/sales/${sale.id}/return`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ reason: "Editing sale — returned for re-checkout", itemIds: [] }),
+        });
+      } catch (e) {
+        console.warn("Return API failed, continuing with reload:", e);
       }
 
-      // v2.10.152: PAGE RELOAD approach — guaranteed to fix the Edit Sale hang.
-      //   Store sale items in sessionStorage and reload the page. The app-shell
-      //   reads the data on mount, sets view to "pos", and loads items into cart.
-      //   User: "ایڈٹ پر ہم کلک کرتے ہیں وہ واپس پیج پر تو ا جاتا ہے لیکن
-      //   اسی طرح دوبارہ ہینگ ہونا ہو شروع ہو چکا ہے"
+      // v2.10.153: ALWAYS reload — even if return API failed. User is never stuck.
       sessionStorage.setItem("editSaleData", JSON.stringify({
         items: sale.items || [],
         customerName: sale.customerName || "",
         customerPhone: sale.customerPhone || "",
         cardId: sale.cardId || null,
       }));
-      window.location.reload();
+      toast.info("Reloading page to load sale for editing...");
+      setTimeout(() => window.location.reload(), 300);
     } catch (e: any) {
       toast.error("Failed to edit sale: " + (e?.message || "Unknown error"));
+      setTimeout(() => window.location.reload(), 1000);
     }
   }
 

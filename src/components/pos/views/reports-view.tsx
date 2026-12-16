@@ -93,6 +93,7 @@ interface ReportData {
   totalRevenue: number;
   totalCost: number;
   totalProfit: number;
+  totalExtraCharges?: number; // v2.10.153: pass-through charges, separate from profit
   totalTax: number;
   topProducts: TopProduct[];
   hourly: HourlyPoint[];
@@ -388,6 +389,20 @@ export function ReportsView() {
               }
             />
             </div>
+            {/* v2.10.153: Extra Charges card — shows total pass-through charges
+                separately from profit. These are the "extra" amounts added to
+                cart in POS (service fees, delivery, etc.).
+                User: "ایکسٹرا موڈ ہم پی او ایس پیج کے اندر ایڈ کرتے ہیں وہ
+                ہم وہاں پر دیکھ سکیں کہ ایکسٹرا ٹوٹل اماؤنٹ کتنی بنتی ہے
+                وہ پرافٹ میں شامل نہیں ہونے چاہیے" */}
+            <KpiCard
+              title="Extra Charges"
+              value={formatMoney(data?.totalExtraCharges ?? 0, currency)}
+              icon={<Banknote className="w-5 h-5" />}
+              accent="bg-amber-600"
+              accentSoft="bg-amber-50 text-amber-700"
+              subtitle="Pass-through — not included in profit"
+            />
             <KpiCard
               title="Sales Count"
               value={`${data?.totalSales ?? 0}`}

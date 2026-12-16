@@ -103,6 +103,8 @@ export async function GET(req: NextRequest) {
 
   const totalSales = sales.length;
   const totalRevenue = sales.reduce((s, x) => s + x.total, 0);
+  // v2.10.153: Extra charges total — pass-through charges, NOT profit.
+  const totalExtraCharges = sales.reduce((s, x) => s + (x.extraCharges || 0), 0);
   // v2.10.109: netRevenue = totalRevenue (returns are already excluded
   // from totalRevenue because we filter to status="COMPLETED" only).
   // Kept as a separate field for backward compat with reports-view.tsx.
@@ -111,10 +113,10 @@ export async function GET(req: NextRequest) {
     (s, x) => s + x.items.reduce((c, i) => c + i.costPrice * i.quantity, 0),
     0
   );
-  // v2.10.109: totalProfit NO LONGER subtracts returns — they're already
-  // excluded from revenue and cost. The refund was a cash flow (already
-  // subtracted in cashOnHand), not a profit loss (inventory was restored).
-  const totalProfit = totalRevenue - totalCost - sales.reduce((s, x) => s + x.discount, 0);
+  // v2.10.153: totalProfit now SUBTRACTS totalExtraCharges — extra charges are
+  // a pass-through (customer pays, shop doesn't keep as profit).
+  // User: "ایکسٹرا ٹوٹل اماؤنٹ ... وہ پرافٹ میں شامل نہیں ہونے چاہیے"
+  const totalProfit = totalRevenue - totalCost - sales.reduce((s, x) => s + x.discount, 0) - totalExtraCharges;
   const totalTax = sales.reduce((s, x) => s + x.taxTotal, 0);
 
   // top products
@@ -412,7 +414,8 @@ export async function GET(req: NextRequest) {
     netRevenue,        // v2.10.108: revenue - returns
     totalReturnsAmount, // v2.10.108: total refund amount (subtract from revenue)
     totalCost,
-    totalProfit,       // v2.10.108: now subtracts returns
+    totalProfit,       // v2.10.153: now subtracts extra charges too
+    totalExtraCharges, // v2.10.153: pass-through charges, separate from profit
     totalTax,
     topProducts,
     hourly,

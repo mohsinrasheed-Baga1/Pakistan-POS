@@ -439,29 +439,28 @@ export function SalesView() {
           if (!sale?.id) return;
           toast.info("Loading sale for editing...");
           try {
-            // 1. Return the original sale
-            const returnRes = await fetch(`/api/sales/${sale.id}/return`, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ reason: "Editing sale — returned for re-checkout", itemIds: [] }),
-            });
-            if (!returnRes.ok) {
-              const d = await returnRes.json();
-              toast.error(d.error || "Failed to return sale");
-              return;
+            // 1. Return the original sale (best-effort)
+            try {
+              await fetch(`/api/sales/${sale.id}/return`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ reason: "Editing sale — returned for re-checkout", itemIds: [] }),
+              });
+            } catch (e) {
+              console.warn("Return API failed, continuing with reload:", e);
             }
-            // v2.10.152: PAGE RELOAD approach — guaranteed to fix the hang.
-            //   Store sale items in sessionStorage and reload. app-shell reads
-            //   on mount, sets view to pos, loads cart. Fresh DOM = no Radix.
+            // v2.10.153: ALWAYS reload — user is never stuck.
             sessionStorage.setItem("editSaleData", JSON.stringify({
               items: sale.items || [],
               customerName: sale.customerName || "",
               customerPhone: sale.customerPhone || "",
               cardId: sale.cardId || null,
             }));
-            window.location.reload();
+            toast.info("Reloading page to load sale for editing...");
+            setTimeout(() => window.location.reload(), 300);
           } catch (e: any) {
             toast.error("Failed to edit sale: " + (e?.message || "Unknown"));
+            setTimeout(() => window.location.reload(), 1000);
           }
         } : undefined}
       />

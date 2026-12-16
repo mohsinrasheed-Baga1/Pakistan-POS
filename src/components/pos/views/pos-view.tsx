@@ -1213,37 +1213,36 @@ export function PosView({ settings }: PosViewProps) {
     try {
       toast.info("Loading sale for editing...");
 
-      // 1. Return the original sale
-      const returnRes = await fetch(`/api/sales/${sale.id}/return`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ reason: "Editing sale — returned for re-checkout", itemIds: [] }),
-      });
-      if (!returnRes.ok) {
-        const d = await returnRes.json();
-        toast.error(d.error || "Failed to return sale");
-        return;
+      // 1. Return the original sale (best-effort — even if this fails,
+      //    we still reload the page so the user isn't stuck)
+      try {
+        await fetch(`/api/sales/${sale.id}/return`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ reason: "Editing sale — returned for re-checkout", itemIds: [] }),
+        });
+      } catch (e) {
+        console.warn("Return API failed, continuing with reload:", e);
       }
 
       // v2.10.152: PAGE RELOAD approach — guaranteed to fix the Edit Sale hang.
-      //   Previous versions (v2.10.131-151) tried to clean up Radix overlays
-      //   after closing the dialog, but the cleanup kept failing because Radix
-      //   re-applies pointer-events:none after our cleanup.
-      //   Now: store sale items in sessionStorage and reload the page. The
-      //   app-shell's mount useEffect reads the data, sets view to "pos",
-      //   and loads items into cart. A fresh page load clears ALL DOM state.
-      //   User: "ایڈٹ پر ہم کلک کرتے ہیں وہ واپس پیج پر تو ا جاتا ہے لیکن
-      //   اسی طرح دوبارہ ہینگ ہونا ہو شروع ہو چکا ہے ... پھر سافٹ وئر ہمیں
-      //   دوبارہ بند کر کے چلانا پڑتا ہے"
+      //   Store sale items in sessionStorage and reload. Even if the return
+      //   API failed, we still reload so the user isn't stuck with a hung app.
+      //   User: "ایڈٹ پر ہم کلک کرتے ہیں ... سسٹم ہینگ ہو جاتا ہے ... سافٹ وئر
+      //   ری سٹارٹ کرنے سے دوبارہ ٹھیک ہو جاتا ہے"
       sessionStorage.setItem("editSaleData", JSON.stringify({
         items: sale.items || [],
         customerName: sale.customerName || "",
         customerPhone: sale.customerPhone || "",
         cardId: sale.cardId || null,
       }));
-      window.location.reload();
+      toast.info("Reloading page to load sale for editing...");
+      // Small delay to let the toast show before reload
+      setTimeout(() => window.location.reload(), 300);
     } catch (e: any) {
       toast.error("Failed to edit sale: " + (e?.message || "Unknown error"));
+      // v2.10.153: Even on error, reload to avoid getting stuck
+      setTimeout(() => window.location.reload(), 1000);
     }
   }
 
