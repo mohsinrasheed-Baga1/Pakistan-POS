@@ -29,6 +29,13 @@ export async function GET(req: NextRequest) {
   const q = searchParams.get("q") || "";
   const categoryId = searchParams.get("categoryId") || "";
   const barcode = searchParams.get("barcode") || "";
+  // v2.10.158: Exact-match lookup of a linked BOX product by its
+  // packBarcode (the barcode of the PIECE product it opens into).
+  // Used by the POS when a piece product's stock is 0 but sealed boxes
+  // may exist — the POS products list is search-filtered, so the box
+  // product is usually NOT in it. This lets the UI ask the server
+  // (authoritative DB) whether a box is available before blocking.
+  const packBarcode = searchParams.get("packBarcode") || "";
   const lowStock = searchParams.get("lowStock") === "true";
   // v2.10.116: New pagination + filter params
   const limit = Math.min(Number(searchParams.get("limit")) || 200, 1000);
@@ -47,6 +54,8 @@ export async function GET(req: NextRequest) {
   }
   if (categoryId) where.categoryId = categoryId;
   if (barcode) where.barcode = barcode;
+  // v2.10.158: Exact packBarcode match (box product lookup)
+  if (packBarcode) where.packBarcode = packBarcode;
   if (lowStock) {
     where.stock = { lte: db.product.fields.minStock };
   }

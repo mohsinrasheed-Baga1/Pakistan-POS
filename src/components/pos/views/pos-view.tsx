@@ -271,7 +271,12 @@ export function PosView({ settings }: PosViewProps) {
     return () => clearTimeout(t);
   }, [cardSearch]);
 
-  function addToCart(product: Product, qty: number = 1) {
+  // v2.10.158: addToCart is now ASYNC — when a piece product's stock
+  //   is insufficient and the linked box is NOT in the (search-filtered)
+  //   products list, we ask the SERVER for the real box stock before
+  //   deciding to allow (auto-open) or block. All callers fire-and-forget,
+  //   so making it async is safe.
+  async function addToCart(product: Product, qty: number = 1) {
     if (!product.active) {
       toast.error("This product is inactive");
       return;
@@ -403,19 +408,78 @@ export function PosView({ settings }: PosViewProps) {
               `Auto-opening ${boxesToOpen} box(es) of ${linkedBoxProduct.name} when sale completes (+${boxesToOpen * packQty} ${unitLabel(product.unit)})`
             );
           } else {
-            // v2.10.155: CRITICAL FIX — linked box NOT found → BLOCK the sale.
-            // Previously this was "optimistic" (allowed the sale, hoping the
-            // server would auto-open a box). But this meant products with
-            // stock=0 and NO linked box could still be sold!
-            // User: "کچھ پروڈکٹ کی کوانٹٹی ختم ہونے پر وہ زیرو دکھاتا ہے مگر
-            // جب ہم اسے انٹر کر کے cart کے اندر ڈالتے ہیں تو وہ چلی جاتی ہے
-            // اور سیل بھی ہو جاتی ہے حالانکہ ایسا نہیں ہونا چاہیے پورے سوفٹ
-            // وئر کے اندر ہر پروڈکٹ پر کوانٹٹی زیرو ہونے پر سیل نہیں ہونی چاہیے"
-            toast.error(
-              `Out of stock! ${product.name} has ${pieceStock} ${unitLabel(product.unit)} — cannot sell ${qty}. ` +
-              `Add stock first.`
-            );
-            return;
+            // v2.10.158: AUTO-OPEN BOX REGRESSION FIX (root cause of
+            // "ڈبے خود اوپن نہیں ہو رہے").
+            //
+            // The `products` list in the POS is SEARCH-FILTERED (by
+            // name/barcode/productCode/searchCode) and capped at 200
+            // items. The linked BOX product has a DIFFERENT barcode and
+            // usually a different name — so when the user scans or
+            // searches the PIECE product, the box is NOT in the list,
+            // even though it exists in the DB with sealed boxes!
+            //
+            // v2.10.156 blocked the sale here (assuming "box not in
+            // list = no box exists"), which killed the auto-open-box
+            // feature completely: piece stock 0 + boxes available →
+            // "Out of stock!" — the exact bug the user reported:
+            // "when one box empties, a new box should open when needed,
+            // but it keeps showing zero stock".
+            //
+            // FIX: ask the SERVER (authoritative DB) via the new
+            // ?packBarcode= exact-match param on /api/products:
+            //   - box exists + total sufficient → ALLOW (the server's
+            //     auto-open in /api/sales opens the box at sale time)
+            //   - no box / 0 box stock / total insufficient → BLOCK
+            //     (keeps the v2.10.156 guarantee: stock=0 with NO box
+            //     can never be sold)
+            let serverBox: any = null;
+            // Only look up when this piece product HAS a barcode — a box
+            // can only be linked via packBarcode = piece barcode. Without
+            // a barcode there can be no linked box (server-side validation
+            // uses the same rule).
+            if (product.barcode) {
+              try {
+                const res = await fetch(
+                  `/api/products?packBarcode=${encodeURIComponent(product.barcode)}&limit=5`,
+                  { cache: "no-store" }
+                );
+                if (res.ok) {
+                  const data = await res.json();
+                  serverBox =
+                    (data.products || []).find(
+                      (p: any) => (p.packQuantity || 0) > 0
+                    ) || null;
+                }
+              } catch {
+                // Network hiccup → fall through to the block below.
+                // (The server-side sale validation remains the final
+                // guard, so being strict here is always safe.)
+              }
+            }
+            const serverBoxStock = serverBox?.stock || 0;
+            const serverPackQty = serverBox?.packQuantity || 0;
+            if (
+              serverBox &&
+              serverBoxStock > 0 &&
+              currentInCart + qty <= pieceStock + serverBoxStock * serverPackQty
+            ) {
+              // Linked box found on the server with stock — total is
+              // sufficient. ALLOW the sale; /api/sales auto-opens the
+              // box(es) when the sale completes.
+              const shortfall = (currentInCart + qty) - pieceStock;
+              const boxesToOpen = Math.ceil(shortfall / serverPackQty);
+              toast.info(
+                `Auto-opening ${boxesToOpen} box(es) of ${serverBox.name} when sale completes (+${boxesToOpen * serverPackQty} ${unitLabel(product.unit)})`
+              );
+            } else {
+              // v2.10.155 guarantee kept: piece stock insufficient AND no
+              // linked box with stock on the server → truly out of stock.
+              toast.error(
+                `Out of stock! ${product.name} has ${pieceStock} ${unitLabel(product.unit)} — cannot sell ${qty}. ` +
+                `Add stock first.`
+              );
+              return;
+            }
           }
         }
       }
