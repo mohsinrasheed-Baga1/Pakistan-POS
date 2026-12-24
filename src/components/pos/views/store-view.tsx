@@ -81,7 +81,7 @@ interface SummaryCardProps {
   hint?: string;
   icon: React.ReactNode;
   loading: boolean;
-  accent?: "emerald" | "amber" | "slate" | "rose";
+  accent?: "emerald" | "amber" | "slate" | "rose" | "blue";
 }
 
 const SUMMARY_ACCENT: Record<
@@ -111,6 +111,12 @@ const SUMMARY_ACCENT: Record<
     iconBg: "bg-slate-100 dark:bg-slate-800/60",
     iconColor: "text-slate-700 dark:text-slate-300",
     value: "text-slate-800 dark:text-slate-100",
+  },
+  blue: {
+    wrap: "border-blue-200/60 dark:border-blue-900/40",
+    iconBg: "bg-blue-100 dark:bg-blue-900/40",
+    iconColor: "text-blue-700 dark:text-blue-300",
+    value: "text-blue-700 dark:text-blue-300",
   },
 };
 
@@ -712,8 +718,19 @@ export function StoreView() {
         </div>
       </div>
 
-      {/* Summary cards */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      {/* Summary cards — v2.10.156: Added "Total Products" count card
+          User: "شاپ سٹور کے اندر جب ہم جاتے ہیں تو وہاں پر ہمیں دکھائی
+          دینا چاہیے ٹوٹل ہمارے پاس پروڈکٹ کتنی سیوڈ ہے یعنی جو موجود
+          پروڈکٹ ہے وہ ان کی تعداد کتنی ہے" */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <SummaryCard
+          title="Total Products"
+          value={storeProducts.length.toLocaleString("en-PK")}
+          hint="Saved product items"
+          icon={<Package className="h-5 w-5" />}
+          loading={loading}
+          accent="blue"
+        />
         <SummaryCard
           title="Total Store Items"
           value={totalStoreItems.toLocaleString("en-PK")}

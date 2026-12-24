@@ -92,6 +92,43 @@ export async function GET() {
       const totalUnpaid = currentMonth + month1 + month2 + month3Plus;
       const isPaid = totalUnpaid <= 0.01; // tolerance for float
 
+      // v2.10.156: Cash-in tracking by month — when did the customer LAST
+      //   deposit money into their card?
+      //   User: "لاسٹ منتھ میں کیش ان کنوں نے کیا ہے کروایا ہے اور کن نے
+      //   نہیں کروایا ... لاسٹ ٹو منتھ سے کون سے کسٹمر ہے جنہوں نے کیشی
+      //   نہیں کروایا اپنے شاپ کارڈ کے اندر لاف تھری منتھ میں کون سے ہیں
+      //   جنہوں نے کیش اپنے اکاؤنٹ کے اندر نہیں کروایا"
+      const deposits = card.transactions
+        .filter((t) => creditTypes.includes(t.type))
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()); // newest first
+      const lastDeposit = deposits[0] || null;
+      const lastDepositDate = lastDeposit ? new Date(lastDeposit.createdAt) : null;
+
+      // Categorize by when the customer last did a cash-in:
+      //   THIS_MONTH: deposited this month
+      //   LAST_MONTH: deposited last month (but not this month)
+      //   MONTH2: last deposit was 2 months ago
+      //   MONTH3_PLUS: last deposit was 3+ months ago (or never)
+      let cashInCategory: string;
+      if (!lastDepositDate) {
+        cashInCategory = "NEVER"; // never deposited
+      } else if (lastDepositDate >= thisMonthStart) {
+        cashInCategory = "THIS_MONTH";
+      } else if (lastDepositDate >= lastMonthStart) {
+        cashInCategory = "LAST_MONTH";
+      } else if (lastDepositDate >= month2Start) {
+        cashInCategory = "MONTH2";
+      } else {
+        cashInCategory = "MONTH3_PLUS";
+      }
+
+      // Count deposits per month for the summary
+      const depositsThisMonth = deposits.filter((d) => new Date(d.createdAt) >= thisMonthStart).length;
+      const depositsLastMonth = deposits.filter((d) => {
+        const dt = new Date(d.createdAt);
+        return dt >= lastMonthStart && dt < thisMonthStart;
+      }).length;
+
       // v2.10.151: Include last payment info for the detailed view
       const lastPayment = card.transactions
         .filter((t) => creditTypes.includes(t.type))
@@ -115,6 +152,12 @@ export async function GET() {
         month3Plus,
         totalUnpaid,
         isPaid,
+        // v2.10.156: Cash-in tracking
+        cashInCategory,
+        lastDepositDate: lastDeposit ? lastDeposit.createdAt : null,
+        lastDepositAmount: lastDeposit ? lastDeposit.amount : 0,
+        depositsThisMonth,
+        depositsLastMonth,
         // v2.10.151: Last payment + last purchase info
         lastPaymentDate: lastPayment ? lastPayment.createdAt : null,
         lastPaymentAmount: lastPayment ? lastPayment.amount : 0,
@@ -145,6 +188,12 @@ export async function GET() {
       month1Amount: report.reduce((s, r) => s + r.month1, 0),
       month2Amount: report.reduce((s, r) => s + r.month2, 0),
       month3PlusAmount: report.reduce((s, r) => s + r.month3Plus, 0),
+      // v2.10.156: Cash-in tracking summary — who did cash-in when
+      cashInThisMonth: report.filter((r) => r.cashInCategory === "THIS_MONTH").length,
+      cashInLastMonth: report.filter((r) => r.cashInCategory === "LAST_MONTH").length,
+      cashInMonth2: report.filter((r) => r.cashInCategory === "MONTH2").length,
+      cashInMonth3Plus: report.filter((r) => r.cashInCategory === "MONTH3_PLUS").length,
+      cashInNever: report.filter((r) => r.cashInCategory === "NEVER").length,
     };
 
     return NextResponse.json({ report, summary });

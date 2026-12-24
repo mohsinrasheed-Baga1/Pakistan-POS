@@ -403,14 +403,19 @@ export function PosView({ settings }: PosViewProps) {
               `Auto-opening ${boxesToOpen} box(es) of ${linkedBoxProduct.name} when sale completes (+${boxesToOpen * packQty} ${unitLabel(product.unit)})`
             );
           } else {
-            // v2.10.92: Linked box NOT found in products list.
-            // DON'T block — be optimistic. The server-side auto-open
-            // in /api/sales will find the linked box via DB query and
-            // open it if needed. If no boxes are available, the server
-            // will handle the negative stock (or return an error).
-            // This fixes the "stale products list" issue where the
-            // frontend can't find the box but the server can.
-            console.log("[addToCart] Piece stock insufficient but linked box not in products list — allowing sale (server will auto-open if needed)");
+            // v2.10.155: CRITICAL FIX — linked box NOT found → BLOCK the sale.
+            // Previously this was "optimistic" (allowed the sale, hoping the
+            // server would auto-open a box). But this meant products with
+            // stock=0 and NO linked box could still be sold!
+            // User: "کچھ پروڈکٹ کی کوانٹٹی ختم ہونے پر وہ زیرو دکھاتا ہے مگر
+            // جب ہم اسے انٹر کر کے cart کے اندر ڈالتے ہیں تو وہ چلی جاتی ہے
+            // اور سیل بھی ہو جاتی ہے حالانکہ ایسا نہیں ہونا چاہیے پورے سوفٹ
+            // وئر کے اندر ہر پروڈکٹ پر کوانٹٹی زیرو ہونے پر سیل نہیں ہونی چاہیے"
+            toast.error(
+              `Out of stock! ${product.name} has ${pieceStock} ${unitLabel(product.unit)} — cannot sell ${qty}. ` +
+              `Add stock first.`
+            );
+            return;
           }
         }
       }

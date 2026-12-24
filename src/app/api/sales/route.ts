@@ -216,6 +216,58 @@ async function processSale(userId: string, body: any, items: any[]) {
     if (qty <= 0) {
       return NextResponse.json({ error: "Invalid quantity" }, { status: 400 });
     }
+
+    // v2.10.155: CRITICAL — SERVER-SIDE STOCK VALIDATION (100% enforcement).
+    //   Products with insufficient stock CANNOT be sold. This is the
+    //   authoritative check — even if the UI misses it, the server blocks it.
+    //   User: "پورے سوفٹ وئر کے اندر ہر پروڈکٹ پر کوانٹٹی زیرو ہونے پر سیل
+    //   نہیں ہونی چاہیے اس فکس کرو اور 100 پرسنٹ انشور کرو"
+    const invSource = product.inventorySource || "SHOP";
+    if (invSource === "SHOP") {
+      const isBoxProduct = !!product.packBarcode && product.packQuantity > 0;
+      const isLoose = ["kg", "gram", "litre", "ml", "metre", "feet"].includes(product.unit);
+
+      if (isBoxProduct) {
+        // Box product: stock counted in boxes
+        if (qty > product.stock) {
+          return NextResponse.json({
+            error: `Insufficient stock: ${product.name} has only ${product.stock} box(es) — tried to sell ${qty}`
+          }, { status: 400 });
+        }
+      } else {
+        // Piece product: check piece stock + linked box stock (for auto-open)
+        let totalAvailable = product.stock || 0;
+        let boxInfo = "";
+        if (product.barcode) {
+          const linkedBox = await db.product.findFirst({
+            where: { packBarcode: product.barcode, packQuantity: { gt: 0 } },
+          });
+          if (linkedBox) {
+            const boxPieces = (linkedBox.stock || 0) * linkedBox.packQuantity;
+            totalAvailable += boxPieces;
+            boxInfo = ` (piece: ${product.stock} + box: ${linkedBox.stock} × ${linkedBox.packQuantity})`;
+          }
+        }
+        if (qty > totalAvailable) {
+          return NextResponse.json({
+            error: `Insufficient stock: ${product.name} has only ${totalAvailable} available${boxInfo} — tried to sell ${qty}. Add stock first.`
+          }, { status: 400 });
+        }
+      }
+    } else if (invSource === "MAIN_STORE" && product.linkedStoreProductId) {
+      // Loose product linked to a Main Store product — check the linked
+      // product's storeStock
+      const storeProduct = await db.product.findUnique({
+        where: { id: product.linkedStoreProductId },
+        select: { name: true, storeStock: true },
+      });
+      if (storeProduct && qty > (storeProduct.storeStock || 0)) {
+        return NextResponse.json({
+          error: `Insufficient stock: ${product.name} — Main Store "${storeProduct.name}" has only ${storeProduct.storeStock || 0} — tried to sell ${qty}`
+        }, { status: 400 });
+      }
+    }
+
     const price = Number(it.price ?? product.salePrice);
     const lineTotal = price * qty;
     subtotal += lineTotal;

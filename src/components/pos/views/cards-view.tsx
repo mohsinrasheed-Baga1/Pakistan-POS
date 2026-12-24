@@ -1538,6 +1538,39 @@ export function CardsView({ userRole }: CardsViewProps) {
                 ))}
               </div>
 
+              {/* v2.10.156: Cash-in tracking section — who deposited when.
+                  User: "لاسٹ منتھ میں کیش ان کنوں نے کیا ہے کروایا ہے اور کن
+                  نے نہیں کروایا ... لاسٹ ٹو منتھ سے کون سے کسٹمر ہے جنہوں نے
+                  کیشی نہیں کروایا اپنے شاپ کارڈ کے اندر" */}
+              <div className="bg-indigo-50 rounded-lg p-2 border border-indigo-200">
+                <div className="text-xs font-bold text-indigo-800 mb-1.5">
+                  Cash-In Tracking — کیش ان کب کروایا
+                </div>
+                <div className="grid grid-cols-3 md:grid-cols-5 gap-1.5">
+                  {[
+                    { val: "CASH_THIS_MONTH", label: "This Month", count: agingData.summary.cashInThisMonth, color: "border-emerald-400 bg-emerald-50 text-emerald-700" },
+                    { val: "CASH_LAST_MONTH", label: "Last Month", count: agingData.summary.cashInLastMonth, color: "border-blue-400 bg-blue-50 text-blue-700" },
+                    { val: "CASH_MONTH2", label: "2 Months Ago", count: agingData.summary.cashInMonth2, color: "border-amber-400 bg-amber-50 text-amber-700" },
+                    { val: "CASH_MONTH3_PLUS", label: "3+ Months Ago", count: agingData.summary.cashInMonth3Plus, color: "border-orange-400 bg-orange-50 text-orange-700" },
+                    { val: "CASH_NEVER", label: "Never Deposited", count: agingData.summary.cashInNever, color: "border-red-400 bg-red-50 text-red-700" },
+                  ].map((c) => (
+                    <button
+                      key={c.val}
+                      onClick={() => setAgingFilter(agingFilter === c.val ? "ALL" : c.val)}
+                      className={`rounded p-1.5 text-center border-2 transition-colors ${
+                        agingFilter === c.val ? "ring-2 ring-indigo-400 " + c.color : c.color + " opacity-70 hover:opacity-100"
+                      }`}
+                    >
+                      <div className="text-[9px] font-medium">{c.label}</div>
+                      <div className="text-base font-bold">{c.count}</div>
+                    </button>
+                  ))}
+                </div>
+                <div className="text-[9px] text-indigo-600 mt-1 text-center">
+                  Click a box to filter cards by when they LAST deposited cash. Total cards: {agingData.summary.total}
+                </div>
+              </div>
+
               {/* Card list — v2.10.151: Bigger table with more columns */}
               <div className="rounded-lg border overflow-hidden">
                 <div className="max-h-[55vh] overflow-y-auto">
@@ -1551,7 +1584,7 @@ export function CardsView({ userRole }: CardsViewProps) {
                         <TableHead className="text-xs text-right">2 Mo — دو مہینہ</TableHead>
                         <TableHead className="text-xs text-right">3+ Mo — تین+</TableHead>
                         <TableHead className="text-xs text-right">Total Unpaid — کل بقایا</TableHead>
-                        <TableHead className="text-xs">Last Payment — آخری ادائیگی</TableHead>
+                        <TableHead className="text-xs">Last Cash-In — آخری کیش ان</TableHead>
                         <TableHead className="text-xs">Last Purchase — آخری خرید</TableHead>
                       </TableRow>
                     </TableHeader>
@@ -1560,6 +1593,11 @@ export function CardsView({ userRole }: CardsViewProps) {
                         .filter((r: any) => {
                           if (agingFilter === "ALL") return true;
                           if (agingFilter === "PAID") return r.isPaid;
+                          // v2.10.156: Cash-in category filters
+                          if (agingFilter.startsWith("CASH_")) {
+                            const cashCat = agingFilter.replace("CASH_", "");
+                            return r.cashInCategory === cashCat;
+                          }
                           return r.category === agingFilter;
                         })
                         .map((r: any) => (
@@ -1597,6 +1635,11 @@ export function CardsView({ userRole }: CardsViewProps) {
                       {agingData.report.filter((r: any) => {
                         if (agingFilter === "ALL") return true;
                         if (agingFilter === "PAID") return r.isPaid;
+                        // v2.10.156: Cash-in category filters
+                        if (agingFilter.startsWith("CASH_")) {
+                          const cashCat = agingFilter.replace("CASH_", "");
+                          return r.cashInCategory === cashCat;
+                        }
                         return r.category === agingFilter;
                       }).length === 0 && (
                         <TableRow>
