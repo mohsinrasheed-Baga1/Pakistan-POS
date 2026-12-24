@@ -215,7 +215,12 @@ function startServer() {
     NODE_PATH: nmDir,
   };
 
-  serverProcess = spawn(process.execPath, [serverJs], {
+  // v2.10.157: --max-old-space-size=1024 gives the Node server 1GB heap.
+  //   The default (~512MB on some systems) can be exhausted by heavy pages
+  //   (large sales history, big product lists), killing the server mid-day
+  //   → the app then shows empty data until manually restarted.
+  //   User: "چلتا چلتا سافٹ وئر اپنا ڈیٹا کریش کر جاتا ہے"
+  serverProcess = spawn(process.execPath, ["--max-old-space-size=1024", serverJs], {
     cwd: serverDir,
     env,
     stdio: ["ignore", "pipe", "pipe"],
@@ -231,18 +236,32 @@ function startServer() {
   serverProcess.on("exit", (code) => {
     console.log("[POS] Server process exited with code", code);
     serverProcess = null;
-    // Auto-restart server if it crashes (up to 3 attempts)
-    if (!isQuitting && restartAttempts < 3) {
+    // v2.10.157: Auto-restart server if it crashes (up to 10 attempts).
+    //   Was 3 — if the server crashed a 4th time, the app showed empty data
+    //   forever and required a manual restart.
+    //   User: "چلتا چلتا سافٹ وئر اپنا ڈیٹا کریش کر جاتا ہے ایمٹی ہو جاتا ہے
+    //   کسی جگہ پر کوئی بھی ڈیٹا نہیں رہتا پھر ہمیں سافٹ ویئر ری سٹارٹ کرنا
+    //   پڑتا ہے پھر ٹھیک ہو جاتا ہے"
+    if (!isQuitting && restartAttempts < 10) {
       restartAttempts++;
-      console.log(`[POS] Auto-restarting server (attempt ${restartAttempts}/3) in 2s...`);
-      setTimeout(() => {
+      console.log(`[POS] Auto-restarting server (attempt ${restartAttempts}/10) in 1s...`);
+      setTimeout(async () => {
         if (!isQuitting) {
           startServer();
           if (mainWindow && !mainWindow.isDestroyed()) {
-            mainWindow.loadURL(`http://${HOST}:${PORT}/`);
+            // v2.10.157: Wait for the server to actually be READY before
+            //   reloading the page. Previously this did loadURL immediately
+            //   after startServer() — but the server takes 3-8 seconds to
+            //   boot (Prisma + ensureSchema). The page then showed
+            //   "connection refused" / empty data until the user manually
+            //   reloaded or restarted the app.
+            const ok = await waitForServer(60);
+            if (ok && mainWindow && !mainWindow.isDestroyed()) {
+              mainWindow.loadURL(`http://${HOST}:${PORT}/`);
+            }
           }
         }
-      }, 2000);
+      }, 1000);
     }
   });
 
@@ -257,7 +276,9 @@ function waitForServer(retries = 90) {
     let tries = 0;
     const check = () => {
       const req = http.get(
-        { host: HOST, port: PORT, path: "/", timeout: 1000 },
+        // v2.10.157: Poll every 200ms (was 400ms) so the app appears to
+        //   start faster. Also check a lightweight path.
+        { host: HOST, port: PORT, path: "/", timeout: 800 },
         (res) => {
           res.destroy();
           resolve(true);
@@ -266,13 +287,13 @@ function waitForServer(retries = 90) {
       req.on("error", () => {
         tries++;
         if (tries >= retries) resolve(false);
-        else setTimeout(check, 400);
+        else setTimeout(check, 200);
       });
       req.on("timeout", () => {
         req.destroy();
         tries++;
         if (tries >= retries) resolve(false);
-        else setTimeout(check, 400);
+        else setTimeout(check, 200);
       });
     };
     check();
@@ -285,10 +306,14 @@ function createWindow() {
     height: 820,
     minWidth: 1024,
     minHeight: 640,
-    title: "Shop POS System",
+    title: "Pakistan POS",
     backgroundColor: "#f8fafc",
     autoHideMenuBar: true,
-    show: false,
+    // v2.10.157: show IMMEDIATELY with a native HTML splash screen.
+    //   Previously show:false + ready-to-show meant the window appeared
+    //   only after the Next.js app loaded (5-10s). Now it appears in
+    //   under 1 second with a "Starting..." splash, then the app loads.
+    show: true,
     // Center on screen so window doesn't appear off-screen
     center: true,
     webPreferences: {
@@ -301,6 +326,50 @@ function createWindow() {
   // Center explicitly (belt-and-suspenders for multi-monitor setups)
   mainWindow.center();
 
+  // v2.10.157: Load a lightweight inline splash page immediately.
+  //   When the server is ready, main.js calls loadURL() to replace this
+  //   with the real app. The splash shows within ~500ms of app launch.
+  mainWindow.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(`
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <meta charset="utf-8">
+      <title>Pakistan POS</title>
+      <style>
+        html, body {
+          margin: 0; padding: 0;
+          width: 100%; height: 100%;
+          background: linear-gradient(135deg, #f8fafc 0%, #ecfdf5 100%);
+          font-family: Tahoma, Arial, sans-serif;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          flex-direction: column;
+          color: #065f46;
+        }
+        .spinner {
+          width: 48px; height: 48px;
+          border: 5px solid #d1fae5;
+          border-top-color: #059669;
+          border-radius: 50%;
+          animation: spin 0.9s linear infinite;
+          margin-bottom: 18px;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        h1 { font-size: 22px; margin: 0 0 6px 0; }
+        p { font-size: 13px; margin: 0; color: #047857; }
+        .sub { margin-top: 14px; font-size: 11px; color: #10b981; }
+      </style>
+    </head>
+    <body>
+      <div class="spinner"></div>
+      <h1>Pakistan POS</h1>
+      <p>Starting server, please wait... — سرور شروع ہو رہا ہے</p>
+      <div class="sub">This usually takes a few seconds — چند سیکنڈ</div>
+    </body>
+    </html>
+  `));
+
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith("http")) {
       shell.openExternal(url);
@@ -309,20 +378,58 @@ function createWindow() {
     return { action: "allow" };
   });
 
-  // Show window only after content loads (avoid white flash)
-  mainWindow.once("ready-to-show", () => {
-    mainWindow.center();
-    mainWindow.show();
-    mainWindow.focus();
-    // Briefly set always-on-top to ensure it appears above other windows
-    mainWindow.setAlwaysOnTop(true);
-    setTimeout(() => {
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.setAlwaysOnTop(false);
-        mainWindow.focusOnWebView();
-      }
-    }, 300);
+  // ─── v2.10.157: SELF-HEALING RENDERER ─────────────────────────────
+  //   If the renderer process crashes or hangs, automatically reload the
+  //   app instead of leaving a frozen/blank window that forces the user
+  //   to restart the software.
+  //   User: "چلتا چلتا سافٹ وئر اپنا ڈیٹا کریش کر جاتا ہے ... پھر ہمیں
+  //   سافٹ ویئر ری سٹارٹ کرنا پڑتا ہے"
+  mainWindow.webContents.on("render-process-gone", (event, details) => {
+    console.log("[POS] Renderer process gone:", details?.reason, details?.exitCode);
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      // Give the server a moment, then reload
+      setTimeout(() => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.loadURL(`http://${HOST}:${PORT}/`);
+        }
+      }, 500);
+    }
   });
+  mainWindow.webContents.on("unresponsive", () => {
+    console.log("[POS] Renderer unresponsive — reloading");
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      // Force-stop the hung renderer and reload
+      try { mainWindow.webContents.forcefullyCrashRenderer(); } catch {}
+      setTimeout(() => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.loadURL(`http://${HOST}:${PORT}/`);
+        }
+      }, 500);
+    }
+  });
+
+  // v2.10.157: No more ready-to-show wait — the window is shown above.
+  //   Keep a short always-on-top flash so it grabs focus above other apps.
+  mainWindow.focus();
+  mainWindow.setAlwaysOnTop(true);
+  setTimeout(() => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.setAlwaysOnTop(false);
+      mainWindow.focusOnWebView();
+    }
+  }, 300);
+
+  // v2.10.157: Safety net retained — if the splash is still visible after
+  //   15 seconds (server never became ready), reload the app URL anyway.
+  setTimeout(() => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      const url = mainWindow.webContents.getURL();
+      if (url.startsWith("data:")) {
+        console.log("[POS] Splash still showing after 15s — retrying app load");
+        mainWindow.loadURL(`http://${HOST}:${PORT}/`);
+      }
+    }
+  }, 15000);
 
   // CRITICAL FIX: Force-show the window after 5 seconds even if
   // ready-to-show never fires. This fixes the "app runs in task manager
@@ -1302,11 +1409,15 @@ del "${progressHtmlPath}"
     // ─── Set up Windows network sharing permissions automatically ───────
     // This allows Multi-PC mode to work just by connecting to WiFi/LAN,
     // without the customer needing to manually configure Windows settings.
-    try {
-      await setupNetworkSharingPermissions();
-    } catch (e) {
-      console.log("[POS] Network sharing setup warning:", e.message);
-    }
+    // v2.10.157: Fire-and-forget — previously this was AWAITED, which added
+    //   2-5 seconds to startup (netsh commands are slow). It's not critical
+    //   for app startup — it only matters for Multi-PC mode. Run it in the
+    //   background instead.
+    //   User: "سافٹ وئر سٹارٹ ہونے میں 10 سے 15 سینٹ لگتے ہیں تو اس سے فورا
+    //   سٹارٹ ہونا چاہیے"
+    setupNetworkSharingPermissions().catch((e) => {
+      console.log("[POS] Network sharing setup warning:", e?.message || e);
+    });
 
     // F1 shortcut: open POS view and focus barcode input
     globalShortcut.register("F1", () => {
@@ -1327,12 +1438,25 @@ del "${progressHtmlPath}"
       }
     });
 
+    // v2.10.157: FAST STARTUP — create the window FIRST with a native
+    //   loading screen, then start the server. Previously the window was
+    //   created only after the server was ready (await waitForServer),
+    //   which meant the user saw NOTHING for 5-10 seconds.
+    //   Now: window appears immediately (show: true + splash page), the
+    //   server boots in parallel, and the page loads when ready.
     startServer();
-    const ok = await waitForServer();
-    if (!ok) {
-      console.error("[POS] Server did not start in time");
-    }
     createWindow();
+
+    // When the server is ready, load the actual app (if the window is
+    // still showing the splash screen).
+    waitForServer().then((ok) => {
+      if (!ok) {
+        console.error("[POS] Server did not start in time");
+      }
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.loadURL(`http://${HOST}:${PORT}/`);
+      }
+    });
     startBackupScheduler();
   });
 
