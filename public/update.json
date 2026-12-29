@@ -1,16 +1,16 @@
 {
-"version": "2.10.159",
+"version": "2.10.160",
 "changelog": [
+"v2.10.160: 6 NOTIFICATION SOUNDS — choose your favourite in Settings → Alarms & Reminders (Beep, Chime, Doorbell, Alarm Clock, Siren, Melody — press ▶ to listen)",
+"v2.10.160: Account balances now refresh every 3 seconds (was 30) — cash in/out and bill payments show up instantly",
+"v2.10.160: Bill Payment amounts are now SAVED correctly — 'Bills Today' at the top of POS shows what you really received",
+"v2.10.160: Bill payment service charges are now INCLUDED in Reports → profit (evening total = sales profit + bill commission)",
+"v2.10.160: CART KEYBOARD CHECK — Ctrl+PageUp/PageDown selects items in the cart, Enter marks ✓ (tally while handing goods), +/- changes qty, Delete removes",
 "v2.10.159: DATA CRASH FIXED (session was expiring after 4 hours — now 90 days + auto-recovery)",
 "v2.10.159: POS — live Bank Accounts strip at top (JazzCash/Easypaisa/Bank balances + TOTAL + Bills Today)",
-"v2.10.159: POS — action buttons moved down next to the search bar",
 "v2.10.159: NEW Settings → Alarms & Reminders — daily bill-payment reminder times with sound",
-"v2.10.158: AUTO-OPEN BOX restored — when piece stock hits 0, sealed boxes open automatically again (v2.10.156 accidentally blocked it)",
-"v2.10.138: SimplePrintDialog now uses stickersPerRow from saved settings (was ignoring Triple/Double/Quad)",
-"v2.10.137: Sales API syntax error fix",
-"v2.10.136: Stock never negative",
-"v2.10.135: Sales History Edit Sale",
-"v2.10.134: stickersPerRow parse + Radix",
+"v2.10.158: AUTO-OPEN BOX restored — when piece stock hits 0, sealed boxes open automatically again",
+"v2.10.138: SimplePrintDialog now uses stickersPerRow from saved settings",
 "v2.10.107: SQLite WAL"
 ]
 }

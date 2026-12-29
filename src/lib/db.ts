@@ -761,6 +761,8 @@ const COLUMN_ADDITIONS: Record<string, [string, string][]> = {
     // v2.10.159: Alarm settings (daily bill-payment reminder times)
     ["alarmEnabled", "BOOLEAN NOT NULL DEFAULT 0"],
     ["alarmTimes", "TEXT"],
+    // v2.10.160: Selected notification sound (see src/lib/alarm-sounds.ts)
+    ["alarmSound", "TEXT"],
   ],
   // Load & Bill module — new columns added in v2.7.47
   MobileLoadTxn: [

@@ -113,6 +113,14 @@ export async function PUT(req: NextRequest) {
       data.alarmTimes = "[]";
     }
   }
+  // v2.10.160: Alarm sound selection — must be one of the known sound ids
+  //   in src/lib/alarm-sounds.ts. Unknown/empty values fall back to "beep".
+  //   User: "اواز مختلف شامل کرو اپنی مرضی سے یوزر سلیکٹ کر سکے"
+  if (body.alarmSound !== undefined) {
+    const validSounds = ["beep", "chime", "dingdong", "alarm", "siren", "melody"];
+    const s = String(body.alarmSound);
+    data.alarmSound = validSounds.includes(s) ? s : "beep";
+  }
   const settings = await db.settings.upsert({
     where: { id: "shop" },
     update: data,

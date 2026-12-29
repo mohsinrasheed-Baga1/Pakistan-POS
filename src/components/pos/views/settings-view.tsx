@@ -47,6 +47,8 @@ import {
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Progress } from "@/components/ui/progress";
 import { toast } from "sonner";
+// v2.10.160: alarm sound library — 6 user-selectable notification sounds
+import { ALARM_SOUNDS, playAlarmSound as playSelectedAlarmSound } from "@/lib/alarm-sounds";
 import {
   Store,
   Tag,
@@ -4394,6 +4396,8 @@ function AlarmSettingsCard({
 
   const [enabled, setEnabled] = React.useState<boolean>(!!settings?.alarmEnabled);
   const [times, setTimes] = React.useState<string[]>(parseTimes(settings?.alarmTimes));
+  // v2.10.160: selected notification sound (beep | chime | dingdong | alarm | siren | melody)
+  const [sound, setSound] = React.useState<string>(settings?.alarmSound || "beep");
   const [newTime, setNewTime] = React.useState("");
   const [saving, setSaving] = React.useState(false);
 
@@ -4401,7 +4405,8 @@ function AlarmSettingsCard({
   React.useEffect(() => {
     setEnabled(!!settings?.alarmEnabled);
     setTimes(parseTimes(settings?.alarmTimes));
-  }, [settings?.alarmEnabled, settings?.alarmTimes]);
+    setSound(settings?.alarmSound || "beep");
+  }, [settings?.alarmEnabled, settings?.alarmTimes, settings?.alarmSound]);
 
   function addTime() {
     if (!newTime) {
@@ -4420,27 +4425,10 @@ function AlarmSettingsCard({
     setTimes((prev) => prev.filter((x) => x !== t));
   }
 
-  // Preview the alarm sound (same triple-beep the engine plays)
-  function playTestSound() {
-    try {
-      const Ctx =
-        (window as any).AudioContext || (window as any).webkitAudioContext;
-      if (!Ctx) return;
-      const ctx = new Ctx();
-      [0, 0.45, 0.9].forEach((delay) => {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = "sine";
-        osc.frequency.value = 880;
-        gain.gain.setValueAtTime(0.0001, ctx.currentTime + delay);
-        gain.gain.exponentialRampToValueAtTime(0.4, ctx.currentTime + delay + 0.05);
-        gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + delay + 0.35);
-        osc.connect(gain).connect(ctx.destination);
-        osc.start(ctx.currentTime + delay);
-        osc.stop(ctx.currentTime + delay + 0.4);
-      });
-      setTimeout(() => ctx.close().catch(() => {}), 2000);
-    } catch {}
+  // v2.10.160: Preview ANY sound with the ▶ button next to it. The Test
+  //   Sound button below previews the currently SELECTED sound.
+  function previewSound(id: string) {
+    playSelectedAlarmSound(id);
   }
 
   async function handleSave() {
@@ -4450,10 +4438,16 @@ function AlarmSettingsCard({
     }
     setSaving(true);
     try {
-      await onSave({ alarmEnabled: enabled, alarmTimes: JSON.stringify(times) });
+      await onSave({
+        alarmEnabled: enabled,
+        alarmTimes: JSON.stringify(times),
+        alarmSound: sound,
+      });
       toast.success(
         enabled && times.length > 0
-          ? `Alarms saved — reminder at ${times.join(", ")} daily`
+          ? `Alarms saved — reminder at ${times.join(", ")} daily (sound: ${
+              ALARM_SOUNDS.find((s) => s.id === sound)?.label || sound
+            })`
           : "Alarms turned off"
       );
     } catch (e: any) {
@@ -4529,9 +4523,9 @@ function AlarmSettingsCard({
             <Button
               type="button"
               variant="outline"
-              onClick={playTestSound}
+              onClick={() => previewSound(sound)}
               className="border-blue-300 text-blue-700 hover:bg-blue-50 font-bold"
-              title="Preview the alarm sound"
+              title="Preview the selected alarm sound"
             >
               <BellRing className="w-4 h-4 mr-1" /> Test Sound
             </Button>
@@ -4539,6 +4533,67 @@ function AlarmSettingsCard({
           <p className="text-xs text-muted-foreground">
             Times are in your computer&apos;s local time. The reminder fires once
             per time, per day, while the software is running.
+          </p>
+        </div>
+
+        {/* v2.10.160: Notification sound picker — 6 different sounds.
+            User: "نوٹیفکیشن کے واضح مختلف فیڈ کرو اپنی مرضی سے یوزر سلیکٹ
+            کر سکے ... ایک ہی ہے اواز مختلف شامل کرو" */}
+        <div className="space-y-3">
+          <div className="font-semibold">Notification Sound — نوٹیفکیشن کی اواز</div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            {ALARM_SOUNDS.map((s) => {
+              const selected = sound === s.id;
+              return (
+                <div
+                  key={s.id}
+                  className={`rounded-lg border p-3 cursor-pointer transition-colors ${
+                    selected
+                      ? "border-blue-600 bg-blue-50 ring-2 ring-blue-500"
+                      : "border-border bg-background hover:bg-muted/60"
+                  }`}
+                  onClick={() => setSound(s.id)}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div
+                        className={`text-sm font-bold truncate ${
+                          selected ? "text-blue-700" : ""
+                        }`}
+                      >
+                        {s.label}
+                      </div>
+                      <div className="text-xs text-muted-foreground" dir="rtl">
+                        {s.urdu}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1 flex-shrink-0">
+                      {/* ▶ preview — listen before choosing */}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          previewSound(s.id);
+                        }}
+                        className="h-7 w-7 rounded-md border border-blue-300 bg-white text-blue-700 hover:bg-blue-100 flex items-center justify-center"
+                        title={`Play "${s.label}"`}
+                      >
+                        ▶
+                      </button>
+                      {selected && (
+                        <span className="h-5 w-5 rounded-full bg-blue-600 text-white text-xs flex items-center justify-center">
+                          ✓
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Press ▶ to listen to each sound, then click a sound to select it.
+            The selected sound plays for every reminder notification.
           </p>
         </div>
 

@@ -412,6 +412,11 @@ model Settings {
   //   dialog (pending bills + sound) via the AppShell alarm engine.
   alarmEnabled Boolean @default(false)
   alarmTimes   String?
+  // v2.10.160: Which notification sound the alarm engine plays.
+  //   One of the ids in src/lib/alarm-sounds.ts (beep | chime | dingdong |
+  //   alarm | siren | melody). Null/unknown → "beep" (classic).
+  //   User: "اواز مختلف شامل کرو ... اپنی مرضی سے یوزر سلیکٹ کر سکے"
+  alarmSound   String?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 }

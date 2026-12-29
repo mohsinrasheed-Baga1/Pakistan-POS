@@ -61,9 +61,15 @@ interface PosViewProps {
 //   Shows every WalletAccount (JazzCash / Easypaisa / Bank) added in
 //   Load & Bill Management, with its LIVE balance, plus a TOTAL chip and
 //   a "Bills Today" chip (total bill payments received today). Balances
-//   refresh: on mount, every 30 s, when the window regains focus, and on
+//   refresh: on mount, every 3 s, when the window regains focus, and on
 //   the "pos:refresh-accounts" custom event (fired after a Bill Payment
 //   is saved or a wallet transaction completes).
+//
+//   v2.10.160: User: "جوب بیلنس اپڈیٹ ہے وہ پانچ سیکنڈ بعد یا دو سیکنڈ
+//   بعد فورا اپڈیٹ ہونی چاہیے نہ کہ 30 سیکنڈ" — polling interval reduced
+//   from 30 s to 3 s so cash-in/cash-out and bill payments show up almost
+//   immediately. (The API is local SQLite — a light poll every 3 s is
+//   cheap even on old shop PCs.)
 function BankAccountsStrip({ settings }: PosViewProps) {
   const currency = settings?.currency || "Rs";
   const [accounts, setAccounts] = React.useState<any[]>([]);
@@ -89,9 +95,15 @@ function BankAccountsStrip({ settings }: PosViewProps) {
         const data = await billRes.json();
         const today = new Date();
         today.setHours(0, 0, 0, 0);
+        // v2.10.160: Only count REAL bills (billAmount > 0). Withdrawal
+        //   records (negative billAmount / amountReceived) are money taken
+        //   OUT of the collection — they must not reduce "Bills Today".
         setBillsToday(
           (data.payments || [])
-            .filter((p: any) => new Date(p.createdAt) >= today)
+            .filter(
+              (p: any) =>
+                (Number(p.billAmount) || 0) > 0 && new Date(p.createdAt) >= today
+            )
             .reduce((s: number, p: any) => s + (Number(p.amountReceived) || 0), 0)
         );
       }
@@ -104,7 +116,9 @@ function BankAccountsStrip({ settings }: PosViewProps) {
 
   React.useEffect(() => {
     load();
-    const poll = setInterval(load, 30000);
+    // v2.10.160: 3-second live refresh (was 30 s) — user wants balances to
+    //   update almost instantly after cash-in/cash-out or a bill payment.
+    const poll = setInterval(load, 3000);
     const onFocus = () => load();
     const onRefresh = () => load();
     window.addEventListener("focus", onFocus);
@@ -264,11 +278,53 @@ export function PosView({ settings }: PosViewProps) {
   const qtyInputRef = React.useRef<HTMLInputElement>(null);
 
   const cart = useCartStore();
+
+  // ─── v2.10.160: CART KEYBOARD NAVIGATION (Ctrl+PageUp / Ctrl+PageDown) ──
+  //   User: "ہم جب پروڈکٹ سلیکٹ کریں کرنے کے بعد جب cart کے اندر چلی جاتی
+  //   ہے تو ہم کنٹرول پیج اب ڈاؤن والا بٹن سے پروڈکٹ کو ری چیک کر سکیں
+  //   جب ہم کنٹرول دبا کر پیج اپ ڈاؤن والا بٹن استعمال کریں تو cart کے
+  //   اندر پروڈکٹ سلیکٹ ہو جائے اور ہم پیج ابھی ڈاؤن کریں تو اٹومیٹکلی
+  //   پروڈکٹ سلیکٹ ہو کر اوپر نیچے اتی نظر ائیں بعد میں سامان دیتے ہوئے
+  //   ٹیلی کرنا ہے بی بی اسانی رہے"
+  //
+  //   Ctrl+PageUp / Ctrl+PageDown move a blue selection highlight through
+  //   the cart items (the list scrolls to follow). While an item is
+  //   selected: +/− change ITS quantity, Delete removes IT, and Enter
+  //   toggles a green ✓ tally mark — so while handing goods to the customer
+  //   the cashier can walk the list and check items off without the mouse.
+  const [cartSelectedId, setCartSelectedId] = React.useState<string | null>(null);
+  const [cartCheckedIds, setCartCheckedIds] = React.useState<Set<string>>(new Set());
+  // Reset the selection + tally marks whenever the cart empties (after a
+  // sale, F12 clear, etc.) so a new customer always starts from a clean list.
+  React.useEffect(() => {
+    if (cart.items.length === 0) {
+      setCartCheckedIds(new Set());
+      setCartSelectedId(null);
+    }
+  }, [cart.items.length]);
+  // Drop the selection if that item was removed some other way (mouse ✕ etc.)
+  React.useEffect(() => {
+    if (cartSelectedId && !cart.items.some((i) => i.product.id === cartSelectedId)) {
+      setCartSelectedId(null);
+    }
+  }, [cart.items, cartSelectedId]);
+  // Keep the selected cart item scrolled into view while navigating
+  React.useEffect(() => {
+    if (!cartSelectedId) return;
+    try {
+      const el = document.querySelector(`[data-cart-item="${cartSelectedId}"]`);
+      (el as HTMLElement | null)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    } catch {}
+  }, [cartSelectedId]);
   const { setView } = useAppStore();
   const { settings: barcodeSettings } = useBarcodeSettings();
   const currency = settings?.currency || "Rs";
   const taxEnabled = !!settings?.taxEnabled;
   const totals = cart.totals(taxEnabled);
+  // v2.10.160: how many cart items currently carry the ✓ delivery tally
+  const checkedInCart = cart.items.filter((i) =>
+    cartCheckedIds.has(i.product.id)
+  ).length;
 
   // v2.10.71: POS Service Tax calculation
   // Applied when enabled AND items count >= minItems threshold
@@ -935,6 +991,43 @@ export function PosView({ settings }: PosViewProps) {
         return;
       }
 
+      // ─── v2.10.160: CART KEYBOARD NAVIGATION — Ctrl+PageUp / Ctrl+PageDown ─
+      //   User: "جب ہم کنٹرول دبا کر پیج اپ ڈاؤن والا بٹن استعمال کریں تو cart
+      //   کے اندر پروڈکٹ سلیکٹ ہو جائے اور ہم پیج ابھی ڈاؤن کریں تو اٹومیٹکلی
+      //   پروڈکٹ سلیکٹ ہو کر اوپر نیچے اتی نظر ائیں بعد میں سامان دیتے ہوئے
+      //   ٹیلی کرنا ہے بی بی اسانی رہے"
+      //   Moves a blue highlight through the cart list (it auto-scrolls to
+      //   follow). While an item is selected: +/− change ITS quantity,
+      //   Delete removes IT, Enter toggles a green ✓ tally mark — so the
+      //   cashier can verify goods hands-free while handing them over.
+      if (!checkoutOpen && !qtyOpen &&
+          (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey &&
+          (e.key === "PageUp" || e.key === "PageDown") &&
+          cart.items.length > 0) {
+        e.preventDefault();
+        // The cart list renders NEWEST-first (reversed) — work in visual
+        // order so PageDown always means "down the visible list".
+        const visual = [...cart.items].reverse();
+        let vi = visual.findIndex((i) => i.product.id === cartSelectedId);
+        const hadSelection = vi >= 0;
+        if (!hadSelection) vi = 0; // nothing selected yet → start at the top
+        else if (e.key === "PageDown") vi = Math.min(vi + 1, visual.length - 1);
+        else vi = Math.max(vi - 1, 0);
+        const nextId = visual[vi].product.id;
+        setCartSelectedId(nextId);
+        // First ever selection → explain the keys once
+        if (!hadSelection && !e.repeat) {
+          toast.info(
+            `Selected: ${visual[vi].product.name}`,
+            {
+              description: "Enter = ✓ tally · +/− = qty · Delete = remove · Ctrl+PageUp/Down = move · Esc = deselect",
+              duration: 5000,
+            }
+          );
+        }
+        return;
+      }
+
       // ─── After checkout: Space acts as Tab + Enter completes sale ─────
       // v2.10.145: Don't intercept Space when the user is typing in a text
       //   input/textarea inside the checkout dialog (e.g. customer name with
@@ -997,6 +1090,96 @@ export function PosView({ settings }: PosViewProps) {
       // Can be pressed multiple times — each press adds/subtracts 1
       // e.repeat=true allows continuous press (holding down the key)
       if (!e.ctrlKey && !e.altKey && !e.metaKey) {
+        // ─── v2.10.160: SELECTED-ITEM actions ────────────────────────────
+        //   When a cart item is selected via Ctrl+PageUp/PageDown, +/− act
+        //   on THAT item (not the last scanned one), Delete removes IT, and
+        //   Enter toggles its ✓ tally. No selection → the original
+        //   last-scanned-item behavior below is untouched.
+        if (cartSelectedId) {
+          const sel = cart.items.find((i) => i.product.id === cartSelectedId);
+          if (sel) {
+            const step = isLooseUnit(sel.product.unit) ? 0.5 : 1;
+            if (e.key === "+" || e.key === "=") {
+              e.preventDefault();
+              // Same OPTIMISTIC stock rules as the + button / last-item key
+              const pieceStock = sel.product.stock || 0;
+              const isBoxProduct =
+                !!sel.product.packBarcode && sel.product.packQuantity > 0;
+              if (isLooseUnit(sel.product.unit)) {
+                cart.incrementItem(sel.product.id, step);
+              } else if (isBoxProduct) {
+                if (sel.quantity + step > pieceStock) {
+                  if (!e.repeat)
+                    toast.error(`Stock limit: only ${pieceStock} boxes available`);
+                  return;
+                }
+                cart.incrementItem(sel.product.id, step);
+              } else {
+                if (sel.quantity + step <= pieceStock) {
+                  cart.incrementItem(sel.product.id, step);
+                } else {
+                  const linkedBoxProduct = products.find(
+                    (p) => p.packBarcode === sel.product.barcode && p.packQuantity > 0
+                  );
+                  if (linkedBoxProduct) {
+                    const totalAvailable =
+                      pieceStock +
+                      (linkedBoxProduct.stock || 0) * (linkedBoxProduct.packQuantity || 0);
+                    if (sel.quantity + step > totalAvailable) {
+                      if (!e.repeat)
+                        toast.error(
+                          `Stock limit: only ${totalAvailable} ${unitLabel(sel.product.unit)} available`
+                        );
+                      return;
+                    }
+                  }
+                  // Linked box missing or total sufficient → allow (server
+                  // auto-opens the box on checkout if needed)
+                  cart.incrementItem(sel.product.id, step);
+                }
+              }
+              if (!e.repeat)
+                toast.success(`${sel.product.name}: ${sel.quantity + step}`);
+              return;
+            }
+            if (e.key === "-" || e.key === "_") {
+              e.preventDefault();
+              // Don't remove on minus — just decrement (min 1)
+              cart.decrementItem(sel.product.id, step);
+              if (!e.repeat)
+                toast.success(`${sel.product.name}: ${Math.max(1, sel.quantity - step)}`);
+              return;
+            }
+            if (e.key === "Delete" && !isSearchFocused) {
+              e.preventDefault();
+              cart.removeItem(sel.product.id);
+              if (!e.repeat) toast.info(`${sel.product.name} removed`);
+              return;
+            }
+            if (e.key === "Enter") {
+              // Toggle the ✓ tally — but never while the user is actively
+              // typing a search query or focused in another input (e.g. the
+              // per-item qty box, which handles Enter itself).
+              const typingElsewhere =
+                !!active &&
+                active !== searchRef.current &&
+                (active.tagName === "INPUT" ||
+                  active.tagName === "TEXTAREA" ||
+                  (active as HTMLElement).isContentEditable);
+              const typingSearch = isSearchFocused && q.trim() !== "";
+              if (!typingElsewhere && !typingSearch) {
+                e.preventDefault();
+                setCartCheckedIds((prev) => {
+                  const next = new Set(prev);
+                  if (next.has(sel.product.id)) next.delete(sel.product.id);
+                  else next.add(sel.product.id);
+                  return next;
+                });
+                return;
+              }
+            }
+          }
+        }
         if (e.key === "+" || e.key === "=") {
           if (cart.items.length > 0) {
             e.preventDefault();
@@ -1211,12 +1394,12 @@ export function PosView({ settings }: PosViewProps) {
       else if (e.key === "F4") { e.preventDefault(); setCalcOpen(true); }
       else if (e.key === "F9") { e.preventDefault(); cart.setSaleType(cart.saleType === "RETAIL" ? "WHOLESALE" : cart.saleType === "WHOLESALE" ? "SHOPKEEPER" : "RETAIL"); }
       else if (e.key === "F12") { e.preventDefault(); cart.clear(); setScannedCard(null); toast.success("Cart cleared"); setTimeout(() => searchRef.current?.focus(), 50); }
-      else if (e.key === "Escape") { setQ(""); setHighlightedIndex(-1); searchRef.current?.focus(); }
+      else if (e.key === "Escape") { setQ(""); setHighlightedIndex(-1); setCartSelectedId(null); searchRef.current?.focus(); }
     }
     window.addEventListener("keydown", handlePosKey);
     return () => window.removeEventListener("keydown", handlePosKey);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cart.saleType, returnOpen, calcOpen, checkoutOpen, receiptOpen, products, highlightedIndex, q, cart.items.length, cart.heldCarts.length, scannedCard]);
+  }, [cart.saleType, returnOpen, calcOpen, checkoutOpen, receiptOpen, products, highlightedIndex, q, cart.items.length, cart.heldCarts.length, scannedCard, cartSelectedId]);
 
   // v2.10.35: Edit Sale — load sale items back into cart for editing.
   // Flow: return all items from the original sale → load items into cart →
@@ -2053,18 +2236,32 @@ export function PosView({ settings }: PosViewProps) {
                     )}
                   </h2>
                   {/* v2.10.75: Prominent item count chip on the right side of cart header */}
-                  {cart.items.length > 0 && (
-                    <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-700 text-white text-xs font-bold shadow-sm">
-                      <Package className="w-3.5 h-3.5" />
-                      <span>{cart.items.length}</span>
-                      <span className="opacity-80 font-normal">
-                        {cart.items.length === 1 ? "product" : "products"}
-                      </span>
-                      <span className="opacity-70">·</span>
-                      <span>{totals.itemCount}</span>
-                      <span className="opacity-80 font-normal">qty</span>
-                    </div>
-                  )}
+                  <div className="flex items-center gap-1.5">
+                    {cart.items.length > 0 && (
+                      <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-700 text-white text-xs font-bold shadow-sm">
+                        <Package className="w-3.5 h-3.5" />
+                        <span>{cart.items.length}</span>
+                        <span className="opacity-80 font-normal">
+                          {cart.items.length === 1 ? "product" : "products"}
+                        </span>
+                        <span className="opacity-70">·</span>
+                        <span>{totals.itemCount}</span>
+                        <span className="opacity-80 font-normal">qty</span>
+                      </div>
+                    )}
+                    {/* v2.10.160: delivery tally progress — ✓ checked / total.
+                        Shown once at least one item is tallied (Enter while an
+                        item is selected via Ctrl+PageUp/PageDown). */}
+                    {cart.items.length > 0 && checkedInCart > 0 && (
+                      <div
+                        className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-blue-600 text-white text-xs font-bold shadow-sm"
+                        title="Ctrl+PageUp/PageDown selects an item · Enter toggles ✓ · Esc deselects"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>{checkedInCart}/{cart.items.length} ✓</span>
+                      </div>
+                    )}
+                  </div>
                 </div>
                 {/* Cart action buttons — wrap properly on small screens */}
                 {cart.items.length > 0 && (
@@ -2159,15 +2356,37 @@ export function PosView({ settings }: PosViewProps) {
                             : item.product.salePrice;
                         const unitPrice = item.priceOverride != null ? item.priceOverride : basePrice;
                         const lineTotal = unitPrice * item.quantity;
+                        // v2.10.160: highlight when selected via
+                        //   Ctrl+PageUp/PageDown; light green when ✓ tallied
+                        const isSel = cartSelectedId === item.product.id;
+                        const isChk = cartCheckedIds.has(item.product.id);
                         return (
                           <div
                             key={item.product.id}
-                            className="rounded-lg border p-2 bg-background space-y-1"
+                            data-cart-item={item.product.id}
+                            className={`rounded-lg border p-2 space-y-1 transition-colors ${
+                              isSel
+                                ? "border-blue-500 bg-blue-50/70 dark:bg-blue-950/40 ring-2 ring-blue-400"
+                                : isChk
+                                ? "border-emerald-300 bg-emerald-50/50 dark:bg-emerald-950/30"
+                                : "bg-background"
+                            }`}
                           >
                             {/* Top row: product name (left, truncate) + remove button (right) */}
                             <div className="flex items-start justify-between gap-2">
-                              <div className="text-sm font-medium leading-tight line-clamp-2 min-w-0 flex-1" title={item.product.name}>
-                                {item.product.name}
+                              <div className="flex items-start gap-1.5 min-w-0 flex-1">
+                                {/* v2.10.160: ✓ tally badge (Enter toggles it) */}
+                                {isChk && (
+                                  <span
+                                    className="mt-0.5 h-5 w-5 flex-shrink-0 rounded-full bg-emerald-600 text-white flex items-center justify-center text-[11px] font-black"
+                                    title="Checked — press Enter (while selected) to undo"
+                                  >
+                                    ✓
+                                  </span>
+                                )}
+                                <div className="text-sm font-medium leading-tight line-clamp-2 min-w-0" title={item.product.name}>
+                                  {item.product.name}
+                                </div>
                               </div>
                               <Button
                                 size="icon"

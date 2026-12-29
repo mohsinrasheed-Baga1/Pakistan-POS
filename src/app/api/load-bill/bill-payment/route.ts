@@ -68,6 +68,8 @@ export async function POST(req: NextRequest) {
       referenceNo,
       operatorName,
       note,
+      amountReceived, // v2.10.160: now SAVED (was silently dropped!)
+      due,           // v2.10.160: now SAVED (was silently dropped!)
     } = body;
 
     if (!category) {
@@ -110,6 +112,25 @@ export async function POST(req: NextRequest) {
     const parsedServiceCharge = Number(serviceCharge) || 0;
     const totalPaid = parsedBillAmount + parsedServiceCharge;
 
+    // ─── v2.10.160: CRITICAL FIX — amountReceived / due were DROPPED ────
+    //   Both the POS Bill Payment dialog and Load & Bill → Bill tab have
+    //   always SENT amountReceived + due in the POST body, but this route
+    //   never saved them — they always defaulted to 0 in the database.
+    //   Consequences: the POS "Bills Today" chip and the alarm dialog's
+    //   "collected today" ALWAYS showed Rs 0, so the user thought bill
+    //   payments were not recorded ("جو بل میں نے ریسیو کیا ہے ... اس کا
+    //   بیلنس اوپر شو نہیں ہوا").
+    //   Fix: persist both values. Defaults keep old behavior for callers
+    //   that don't send them (amountReceived → totalPaid, due → 0).
+    const parsedAmountReceived =
+      amountReceived === undefined || amountReceived === null || isNaN(Number(amountReceived))
+        ? totalPaid
+        : Number(amountReceived);
+    const parsedDue =
+      due === undefined || due === null || isNaN(Number(due))
+        ? 0
+        : Number(due);
+
     const payment = await db.billPaymentTxn.create({
       data: {
         category,
@@ -119,6 +140,8 @@ export async function POST(req: NextRequest) {
         billAmount: parsedBillAmount,
         serviceCharge: parsedServiceCharge,
         totalPaid,
+        amountReceived: parsedAmountReceived,
+        due: parsedDue,
         referenceNo: referenceNo?.toString().trim() || null,
         operatorName: operatorName || user.name || null,
         note: note?.toString().trim() || null,

@@ -31,6 +31,8 @@ import { useTheme } from "next-themes";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useAppStore, useCartStore, type View } from "@/stores/use-pos-store";
+// v2.10.160: shared alarm-sound library (user-selectable notification sounds)
+import { playAlarmSound as playSelectedAlarmSound } from "@/lib/alarm-sounds";
 import {
   Dialog,
   DialogContent,
@@ -370,28 +372,12 @@ export function AppShell({ user, settings }: AppShellProps) {
     currency: "Rs",
   });
 
-  // Triple-beep alarm sound (Web Audio API — no files, offline-safe)
-  const playAlarmSound = React.useCallback(() => {
-    try {
-      const Ctx =
-        (window as any).AudioContext || (window as any).webkitAudioContext;
-      if (!Ctx) return;
-      const ctx = new Ctx();
-      // Two rounds of three beeps for attention
-      [0, 0.45, 0.9, 1.7, 2.15, 2.6].forEach((delay) => {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = "sine";
-        osc.frequency.value = 880;
-        gain.gain.setValueAtTime(0.0001, ctx.currentTime + delay);
-        gain.gain.exponentialRampToValueAtTime(0.4, ctx.currentTime + delay + 0.05);
-        gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + delay + 0.35);
-        osc.connect(gain).connect(ctx.destination);
-        osc.start(ctx.currentTime + delay);
-        osc.stop(ctx.currentTime + delay + 0.4);
-      });
-      setTimeout(() => ctx.close().catch(() => {}), 5000);
-    } catch {}
+  // v2.10.160: Sound is now selected in Settings → Alarms & Reminders
+  //   (6 different sounds — see src/lib/alarm-sounds.ts). The engine plays
+  //   whichever sound id is saved in Settings.alarmSound.
+  //   User: "اواز ارہی ہے بالکل ٹھیک لیکن ایک ہی ہے اواز مختلف شامل کرو"
+  const playAlarmSound = React.useCallback((soundId?: string | null) => {
+    playSelectedAlarmSound(soundId || "beep");
   }, []);
 
   React.useEffect(() => {
@@ -434,7 +420,12 @@ export function AppShell({ user, settings }: AppShellProps) {
         const todayStart = new Date();
         todayStart.setHours(0, 0, 0, 0);
         const pendingBills = payments.filter((p) => (Number(p.due) || 0) > 0);
-        const todayBills = payments.filter((p) => new Date(p.createdAt) >= todayStart);
+        // v2.10.160: Withdrawals (negative billAmount) are money taken OUT of
+        //   the collection — they must NOT reduce "collected today" in the
+        //   reminder dialog. Only count real bills.
+        const todayBills = payments.filter(
+          (p) => new Date(p.createdAt) >= todayStart && (Number(p.billAmount) || 0) > 0
+        );
 
         setAlarmData({
           pendingCount: pendingBills.length,
@@ -445,7 +436,7 @@ export function AppShell({ user, settings }: AppShellProps) {
           currency: s.currency || "Rs",
         });
         setAlarmOpen(true);
-        playAlarmSound();
+        playAlarmSound(s.alarmSound);
       } catch {
         // silent — alarms are best-effort
       }

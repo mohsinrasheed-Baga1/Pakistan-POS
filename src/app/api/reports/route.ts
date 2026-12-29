@@ -105,6 +105,30 @@ export async function GET(req: NextRequest) {
   const totalRevenue = sales.reduce((s, x) => s + x.total, 0);
   // v2.10.153: Extra charges total — pass-through charges, NOT profit.
   const totalExtraCharges = sales.reduce((s, x) => s + (x.extraCharges || 0), 0);
+
+  // ─── v2.10.160: BILL PAYMENT SERVICE CHARGES (our commission income) ──
+  //   User: "بل پیمنٹ کے اندر جو ایکسٹرا چارجز ہم لیتے ہیں وہ مین رپورٹ
+  //   کے اندر پرافٹ کے اندر بھی شامل ہونا چاہیے تاکہ ہمیں پتہ چلے شام
+  //   کو ہمارا ٹوٹل پرافٹ کتنا ہے"
+  //   The service charge on each bill payment is pure commission income
+  //   (the bill amount itself is a pass-through to the company). Only REAL
+  //   bills count (billAmount > 0) — withdrawals are excluded.
+  //   Query moved up here (was near cashOnHand) so totalProfit can use it.
+  const billTxns = await db.billPaymentTxn.findMany({
+    where: {
+      createdAt: { gte: start, lte: end },
+      billAmount: { gt: 0 },
+    },
+    select: { billAmount: true, serviceCharge: true, totalPaid: true, due: true },
+  });
+  const billPaymentTotals = {
+    count: billTxns.length,
+    totalBillAmount: billTxns.reduce((s, t) => s + (t.billAmount || 0), 0),
+    totalCharges: billTxns.reduce((s, t) => s + (t.serviceCharge || 0), 0),
+    totalReceived: billTxns.reduce((s, t) => s + (t.totalPaid || 0), 0),
+    totalDue: billTxns.reduce((s, t) => s + (t.due || 0), 0),
+  };
+
   // v2.10.109: netRevenue = totalRevenue (returns are already excluded
   // from totalRevenue because we filter to status="COMPLETED" only).
   // Kept as a separate field for backward compat with reports-view.tsx.
@@ -113,10 +137,18 @@ export async function GET(req: NextRequest) {
     (s, x) => s + x.items.reduce((c, i) => c + i.costPrice * i.quantity, 0),
     0
   );
-  // v2.10.153: totalProfit now SUBTRACTS totalExtraCharges — extra charges are
-  // a pass-through (customer pays, shop doesn't keep as profit).
+  // v2.10.153: totalProfit subtracts SALE extra charges — they are a
+  // pass-through (customer pays, shop doesn't keep as profit).
   // User: "ایکسٹرا ٹوٹل اماؤنٹ ... وہ پرافٹ میں شامل نہیں ہونے چاہیے"
-  const totalProfit = totalRevenue - totalCost - sales.reduce((s, x) => s + x.discount, 0) - totalExtraCharges;
+  // v2.10.160: totalProfit now ADDS billPaymentTotals.totalCharges — the
+  // service charges collected on bill payments ARE kept by the shop as
+  // income, so they belong in the evening's total profit.
+  const totalProfit =
+    totalRevenue -
+    totalCost -
+    sales.reduce((s, x) => s + x.discount, 0) -
+    totalExtraCharges +
+    billPaymentTotals.totalCharges;
   const totalTax = sales.reduce((s, x) => s + x.taxTotal, 0);
 
   // top products
@@ -374,24 +406,9 @@ export async function GET(req: NextRequest) {
   //   we need both because both are physical cash drawer inflows).
   const totalCashDepositsInDrawer = totalCashDeposits + totalLegitimateCash;
 
-  // v2.10.123: FIX - Moved billTxns query BEFORE cashOnHand formula.
-  //   In v2.10.122, billPaymentTotals was used in the formula BEFORE it
-  //   was defined, causing ReferenceError -> Reports API crash -> page
-  //   fails to load.
-  const billTxns = await db.billPaymentTxn.findMany({
-    where: {
-      createdAt: { gte: start, lte: end },
-      billAmount: { gt: 0 },
-    },
-    select: { billAmount: true, serviceCharge: true, totalPaid: true, due: true },
-  });
-  const billPaymentTotals = {
-    count: billTxns.length,
-    totalBillAmount: billTxns.reduce((s, t) => s + (t.billAmount || 0), 0),
-    totalCharges: billTxns.reduce((s, t) => s + (t.serviceCharge || 0), 0),
-    totalReceived: billTxns.reduce((s, t) => s + (t.totalPaid || 0), 0),
-    totalDue: billTxns.reduce((s, t) => s + (t.due || 0), 0),
-  };
+  // v2.10.123: billTxns query originally lived here (before cashOnHand).
+  //   v2.10.160 moved it to the TOP of the handler because totalProfit now
+  //   needs billPaymentTotals.totalCharges. Do NOT redeclare it here.
 
   // v2.10.117: cashOnHand now includes cashDeposits again — customer
   //   card top-ups ARE cash drawer inflows (the customer handed cash
@@ -414,8 +431,12 @@ export async function GET(req: NextRequest) {
     netRevenue,        // v2.10.108: revenue - returns
     totalReturnsAmount, // v2.10.108: total refund amount (subtract from revenue)
     totalCost,
-    totalProfit,       // v2.10.153: now subtracts extra charges too
+    totalProfit,       // v2.10.160: now includes bill-payment service charges
     totalExtraCharges, // v2.10.153: pass-through charges, separate from profit
+    // v2.10.160: bill-payment service charges included in totalProfit, so
+    //   the evening total shows the shop's REAL income (sales profit +
+    //   bill commission). Displayed as its own line in Reports.
+    billChargesProfit: billPaymentTotals.totalCharges,
     totalTax,
     topProducts,
     hourly,

@@ -380,7 +380,17 @@ export function ReportsView() {
               accent="bg-teal-600"
               accentSoft="bg-teal-50 text-teal-700"
               subtitle={
-                (data?.totalRevenue ?? 0) > 0
+                // v2.10.160: Bill payment service charges are now INCLUDED
+                //   in totalProfit — show it so the user can see why.
+                (data as any)?.billChargesProfit > 0
+                  ? `Includes ${formatMoney((data as any).billChargesProfit ?? 0, currency)} bill-payment charges` +
+                    ((data?.totalRevenue ?? 0) > 0
+                      ? ` · Margin: ${(
+                          ((data?.totalProfit ?? 0) / (data?.totalRevenue ?? 1)) *
+                          100
+                        ).toFixed(1)}%`
+                      : "")
+                  : (data?.totalRevenue ?? 0) > 0
                   ? `Margin: ${(
                       ((data?.totalProfit ?? 0) / (data?.totalRevenue ?? 1)) *
                       100
@@ -1050,6 +1060,17 @@ export function ReportsView() {
                   value={formatMoney(data?.totalTax ?? 0, currency)}
                   valueClass="text-muted-foreground"
                 />
+                {/* v2.10.160: Bill payment service charges — included in profit.
+                    User: "بل پیمنٹ کے اندر جو ایکسٹرا چارجز ہم لیتے ہیں وہ مین
+                    رپورٹ کے اندر پرافٹ کے اندر بھی شامل ہونا چاہیے تاکہ ہمیں
+                    پتہ چلے شام کو ہمارا ٹوٹل پرافٹ کتنا ہے" */}
+                {(data as any)?.billChargesProfit > 0 && (
+                  <SummaryRow
+                    label="Bill Payment Charges (included)"
+                    value={formatMoney((data as any)?.billChargesProfit ?? 0, currency)}
+                    valueClass="text-blue-700"
+                  />
+                )}
                 <div className="border-t pt-3">
                   <SummaryRow
                     label="Net Profit"
