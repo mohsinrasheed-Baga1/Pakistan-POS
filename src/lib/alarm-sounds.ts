@@ -57,6 +57,72 @@ function tone(
 const MAX_SOUND_SECONDS = 4.5;
 
 export const ALARM_SOUNDS: AlarmSound[] = [
+  // ─── v2.10.161: REAL ALARM sounds — user feedback on v2.10.160: ─────
+  //   "ان میں کوئی اواز بھی اتنی اچھی نہیں ہے کہ وہ الرٹ دے... جس طرح
+  //   کسی بھی مشین کے اندر خرابی کے وقت وہ ایک خوفناک اواز دیتا ہے،
+  //   اس طرح کے الارم کی اوازیں ہونی چاہیے"
+  //   (None of the sounds are alert-worthy — I want sounds like a machine
+  //   makes when it FAULTS: loud, harsh, impossible to ignore.)
+  //   These three are deliberately aggressive: loud volume, square/sawtooth
+  //   waves (harsh harmonics), and rapid repetition.
+  {
+    id: "fault",
+    label: "Machine Fault",
+    urdu: "مشین فالٹ — خوفناک",
+    // Industrial machine-fault KLAXON: alternating low buzzer blasts
+    //   (WAH-WAH-WAH), like a factory line fault / heavy machinery
+    //   breakdown. Sawtooth + square layers make it genuinely harsh.
+    play: (ctx) => {
+      // 5 klaxon blasts, each sweeping down like a dying machine
+      [0, 0.85, 1.7, 2.55, 3.4].forEach((d) => {
+        // harsh buzzer body: low saw sweep 310→150 Hz
+        tone(ctx, { freq: 310, start: d, dur: 0.55, glideTo: 150, type: "sawtooth", volume: 0.55 });
+        // square overtone for the metallic "claxon" edge
+        tone(ctx, { freq: 620, start: d, dur: 0.55, glideTo: 300, type: "square", volume: 0.22 });
+        // sub-bass rumble so it's felt, not just heard
+        tone(ctx, { freq: 78, start: d, dur: 0.6, type: "square", volume: 0.3 });
+      });
+    },
+  },
+  {
+    id: "emergency",
+    label: "Emergency EE-AA",
+    urdu: "ایمرجنسی — ای او",
+    // Emergency-vehicle two-tone (EE-AA EE-AA): long alternating notes,
+    //   square wave — the classic "everyone stop and look" sound.
+    play: (ctx) => {
+      // 4 EE-AA pairs (~4.4 s)
+      for (let i = 0; i < 4; i++) {
+        const t = i * 1.1;
+        tone(ctx, { freq: 635, start: t, dur: 0.5, type: "square", volume: 0.5 });      // EE (higher)
+        tone(ctx, { freq: 425, start: t + 0.55, dur: 0.5, type: "square", volume: 0.5 }); // AA (lower)
+        // layer a triangle octave-up so it cuts through shop noise
+        tone(ctx, { freq: 1270, start: t, dur: 0.5, type: "triangle", volume: 0.18 });
+        tone(ctx, { freq: 850, start: t + 0.55, dur: 0.5, type: "triangle", volume: 0.18 });
+      }
+    },
+  },
+  {
+    id: "urgent",
+    label: "Urgent Alert",
+    urdu: "فوری الرٹ",
+    // Smoke-detector style: sharp rapid high beeps in tight groups —
+    //   piercing, annoying, impossible to sleep through. Deliberately
+    //   the most aggressive pattern in the list.
+    play: (ctx) => {
+      // 3 groups of (4 fast beeps + short gap), like a fire alarm chirping
+      [0, 1.45, 2.9].forEach((g) => {
+        for (let i = 0; i < 4; i++) {
+          const t = g + i * 0.16;
+          tone(ctx, { freq: 2400, start: t, dur: 0.1, type: "square", volume: 0.4 });
+          tone(ctx, { freq: 3200, start: t, dur: 0.1, type: "square", volume: 0.22 });
+        }
+        // low "danger" underbeat between groups
+        tone(ctx, { freq: 200, start: g + 0.7, dur: 0.35, type: "sawtooth", volume: 0.3 });
+      });
+    },
+  },
+  // ─── softer / melodic sounds (v2.10.160) ────────────────────────────
   {
     id: "beep",
     label: "Classic Beep",
@@ -157,7 +223,7 @@ export const ALARM_SOUNDS: AlarmSound[] = [
 // Longest sound decides how long we keep the AudioContext alive (see
 // MAX_SOUND_SECONDS at the top of the file).
 
-export const DEFAULT_ALARM_SOUND = "beep";
+export const DEFAULT_ALARM_SOUND = "fault";
 
 export function getAlarmSound(id: string | null | undefined): AlarmSound {
   return ALARM_SOUNDS.find((s) => s.id === id) || ALARM_SOUNDS[0];

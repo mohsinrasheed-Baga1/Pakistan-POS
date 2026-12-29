@@ -104,7 +104,11 @@ function BankAccountsStrip({ settings }: PosViewProps) {
               (p: any) =>
                 (Number(p.billAmount) || 0) > 0 && new Date(p.createdAt) >= today
             )
-            .reduce((s: number, p: any) => s + (Number(p.amountReceived) || 0), 0)
+            // v2.10.161: sum totalPaid (bill + charges) — the SAME field the
+            //   Load & Bill → Bills tab sums, so both views always match.
+            //   (amountReceived was 0 on all records made before v2.10.160,
+            //   which is why Bills Today stayed at Rs 0.)
+            .reduce((s: number, p: any) => s + (Number(p.totalPaid) || 0), 0)
         );
       }
     } catch {
@@ -279,7 +283,7 @@ export function PosView({ settings }: PosViewProps) {
 
   const cart = useCartStore();
 
-  // ─── v2.10.160: CART KEYBOARD NAVIGATION (Ctrl+PageUp / Ctrl+PageDown) ──
+  // ─── v2.10.161: CART KEYBOARD NAVIGATION (Ctrl+↑ / Ctrl+↓) ───────────
   //   User: "ہم جب پروڈکٹ سلیکٹ کریں کرنے کے بعد جب cart کے اندر چلی جاتی
   //   ہے تو ہم کنٹرول پیج اب ڈاؤن والا بٹن سے پروڈکٹ کو ری چیک کر سکیں
   //   جب ہم کنٹرول دبا کر پیج اپ ڈاؤن والا بٹن استعمال کریں تو cart کے
@@ -287,7 +291,7 @@ export function PosView({ settings }: PosViewProps) {
   //   پروڈکٹ سلیکٹ ہو کر اوپر نیچے اتی نظر ائیں بعد میں سامان دیتے ہوئے
   //   ٹیلی کرنا ہے بی بی اسانی رہے"
   //
-  //   Ctrl+PageUp / Ctrl+PageDown move a blue selection highlight through
+  //   Ctrl+↑ / Ctrl+↓ move a blue selection highlight through
   //   the cart items (the list scrolls to follow). While an item is
   //   selected: +/− change ITS quantity, Delete removes IT, and Enter
   //   toggles a green ✓ tally mark — so while handing goods to the customer
@@ -991,27 +995,33 @@ export function PosView({ settings }: PosViewProps) {
         return;
       }
 
-      // ─── v2.10.160: CART KEYBOARD NAVIGATION — Ctrl+PageUp / Ctrl+PageDown ─
-      //   User: "جب ہم کنٹرول دبا کر پیج اپ ڈاؤن والا بٹن استعمال کریں تو cart
-      //   کے اندر پروڈکٹ سلیکٹ ہو جائے اور ہم پیج ابھی ڈاؤن کریں تو اٹومیٹکلی
-      //   پروڈکٹ سلیکٹ ہو کر اوپر نیچے اتی نظر ائیں بعد میں سامان دیتے ہوئے
-      //   ٹیلی کرنا ہے بی بی اسانی رہے"
-      //   Moves a blue highlight through the cart list (it auto-scrolls to
-      //   follow). While an item is selected: +/− change ITS quantity,
-      //   Delete removes IT, Enter toggles a green ✓ tally mark — so the
-      //   cashier can verify goods hands-free while handing them over.
+      // ─── v2.10.161: CART KEYBOARD NAVIGATION — Ctrl+↑ / Ctrl+↓ ──────────
+      //   User: "اپ نے دوسرے بٹن پیج اپ ڈاؤن والے کنٹرول سے کاؤٹ کی ایٹمز
+      //   سلیکٹ... جبکہ میں نے تو جو ایروز کے نشان ہیں اوپر اور نیچے والے
+      //   میں چاہتا ہوں اس سے پروڈکٹ اوپر نیچے ہو"
+      //   (You used Ctrl+PageUp/PageDown — but I wanted the ARROW keys ↑↓
+      //   to move the product up/down.)
+      //   → Ctrl+ArrowUp / Ctrl+ArrowDown now move the blue highlight through
+      //     the cart (auto-scrolls to follow). Ctrl+PageUp/PageDown still
+      //     work as an alias, and once an item is selected, PLAIN ↑/↓ also
+      //     move the selection (see the block after `qtyOpen`).
+      //   While an item is selected: +/− change ITS quantity, Delete removes
+      //   IT, Enter toggles a green ✓ tally mark — hands-free verification
+      //   while handing goods to the customer.
       if (!checkoutOpen && !qtyOpen &&
           (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey &&
-          (e.key === "PageUp" || e.key === "PageDown") &&
+          (e.key === "ArrowUp" || e.key === "ArrowDown" ||
+           e.key === "PageUp" || e.key === "PageDown") &&
           cart.items.length > 0) {
         e.preventDefault();
         // The cart list renders NEWEST-first (reversed) — work in visual
-        // order so PageDown always means "down the visible list".
+        // order so ↓ always means "down the visible list".
         const visual = [...cart.items].reverse();
         let vi = visual.findIndex((i) => i.product.id === cartSelectedId);
         const hadSelection = vi >= 0;
+        const isDown = e.key === "ArrowDown" || e.key === "PageDown";
         if (!hadSelection) vi = 0; // nothing selected yet → start at the top
-        else if (e.key === "PageDown") vi = Math.min(vi + 1, visual.length - 1);
+        else if (isDown) vi = Math.min(vi + 1, visual.length - 1);
         else vi = Math.max(vi - 1, 0);
         const nextId = visual[vi].product.id;
         setCartSelectedId(nextId);
@@ -1020,7 +1030,7 @@ export function PosView({ settings }: PosViewProps) {
           toast.info(
             `Selected: ${visual[vi].product.name}`,
             {
-              description: "Enter = ✓ tally · +/− = qty · Delete = remove · Ctrl+PageUp/Down = move · Esc = deselect",
+              description: "Enter = ✓ tally · +/− = qty · Delete = remove · Ctrl+↑/↓ = move · Esc = deselect",
               duration: 5000,
             }
           );
@@ -1085,13 +1095,33 @@ export function PosView({ settings }: PosViewProps) {
       const active = document.activeElement;
       const isSearchFocused = active === searchRef.current;
 
+      // ─── v2.10.161: PLAIN ↑/↓ also move the cart selection once one is ──
+      //   active (and the user is not typing a search query). Product-grid
+      //   navigation keeps priority while a query is being typed; Esc drops
+      //   the selection and returns arrows to normal product navigation.
+      if (cartSelectedId &&
+          !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey &&
+          (e.key === "ArrowUp" || e.key === "ArrowDown") &&
+          !(isSearchFocused && q.trim() !== "") &&
+          cart.items.length > 0) {
+        e.preventDefault();
+        const visual = [...cart.items].reverse();
+        let vi = visual.findIndex((i) => i.product.id === cartSelectedId);
+        if (vi < 0) vi = 0;
+        vi = e.key === "ArrowDown"
+          ? Math.min(vi + 1, visual.length - 1)
+          : Math.max(vi - 1, 0);
+        setCartSelectedId(visual[vi].product.id);
+        return;
+      }
+
       // ─── + / - keys: increment/decrement last scanned product ────────
       // Works on the LAST item in cart (latest scan, shown at top)
       // Can be pressed multiple times — each press adds/subtracts 1
       // e.repeat=true allows continuous press (holding down the key)
       if (!e.ctrlKey && !e.altKey && !e.metaKey) {
         // ─── v2.10.160: SELECTED-ITEM actions ────────────────────────────
-        //   When a cart item is selected via Ctrl+PageUp/PageDown, +/− act
+        //   When a cart item is selected via Ctrl+↑/↓, +/− act
         //   on THAT item (not the last scanned one), Delete removes IT, and
         //   Enter toggles its ✓ tally. No selection → the original
         //   last-scanned-item behavior below is untouched.
@@ -1535,10 +1565,12 @@ export function PosView({ settings }: PosViewProps) {
         const charges = Number(b.charges) || 0;
         const billTotal = billAmt + charges;
         // Record the bill's own amount + total received + due
-        // For the LAST bill, store the actual received (so the toast makes
-        // sense). For other bills, store 0 received (customer paid in lump).
-        // This is a simplification — the BillTab calculates totals across
-        // all transactions, so the sum is correct.
+        // v2.10.161: FIX — non-last bills must store amountReceived = 0 (the
+        //   comment always said so, but the code stored billTotal, which
+        //   INFLATED the sum for multi-bill payments: bill1=billTotal,
+        //   last=received → sum > what the customer actually handed over).
+        //   Now: only the LAST bill carries the real received amount, so the
+        //   sum across bills = actual received. due lives on the last bill.
         const isLast = i === validBills.length - 1;
         const res = await fetch("/api/load-bill/bill-payment", {
           method: "POST",
@@ -1549,7 +1581,7 @@ export function PosView({ settings }: PosViewProps) {
             billAmount: billAmt,
             serviceCharge: charges,
             totalPaid: billTotal,
-            amountReceived: isLast ? received : billTotal,
+            amountReceived: isLast ? received : 0,
             due: isLast ? due : 0,
           }),
         });
@@ -2251,11 +2283,11 @@ export function PosView({ settings }: PosViewProps) {
                     )}
                     {/* v2.10.160: delivery tally progress — ✓ checked / total.
                         Shown once at least one item is tallied (Enter while an
-                        item is selected via Ctrl+PageUp/PageDown). */}
+                        item is selected via Ctrl+↑/↓). */}
                     {cart.items.length > 0 && checkedInCart > 0 && (
                       <div
                         className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-blue-600 text-white text-xs font-bold shadow-sm"
-                        title="Ctrl+PageUp/PageDown selects an item · Enter toggles ✓ · Esc deselects"
+                        title="Ctrl+↑/↓ selects an item · Enter toggles ✓ · Esc deselects"
                       >
                         <CheckCircle2 className="w-3.5 h-3.5" />
                         <span>{checkedInCart}/{cart.items.length} ✓</span>
@@ -2357,7 +2389,7 @@ export function PosView({ settings }: PosViewProps) {
                         const unitPrice = item.priceOverride != null ? item.priceOverride : basePrice;
                         const lineTotal = unitPrice * item.quantity;
                         // v2.10.160: highlight when selected via
-                        //   Ctrl+PageUp/PageDown; light green when ✓ tallied
+                        //   Ctrl+↑/↓; light green when ✓ tallied
                         const isSel = cartSelectedId === item.product.id;
                         const isChk = cartCheckedIds.has(item.product.id);
                         return (

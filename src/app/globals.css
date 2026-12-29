@@ -196,3 +196,24 @@
     unicode-bidi: isolate;
   }
 }
+
+/* ─── v2.10.161: ALARM animations — the bill-payment reminder must be   ── */
+/*   impossible to miss (user: "بڑا بل پیمنٹ کا نوٹیفکیشن دینا چاہیے،   ── */
+/*   ریمائنڈر پورا ائے پتہ چلے"). Shake = machine-fault vibe; the icon  ── */
+/*   pulses and the dialog header shimmers red until dismissed.          ── */
+@keyframes pakpos-alarm-shake {
+  0%, 100% { transform: translateX(0); }
+  10%, 30%, 50%, 70%, 90% { transform: translateX(-7px); }
+  20%, 40%, 60%, 80% { transform: translateX(7px); }
+}
+@keyframes pakpos-alarm-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.18); }
+}
+@keyframes pakpos-alarm-blink {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0.55; }
+}
+.animate-alarm-shake { animation: pakpos-alarm-shake 0.7s ease-in-out infinite; }
+.animate-alarm-pulse { animation: pakpos-alarm-pulse 0.9s ease-in-out infinite; }
+.animate-alarm-blink { animation: pakpos-alarm-blink 0.8s step-end infinite; }

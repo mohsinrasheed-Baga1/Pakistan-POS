@@ -117,9 +117,10 @@ export async function PUT(req: NextRequest) {
   //   in src/lib/alarm-sounds.ts. Unknown/empty values fall back to "beep".
   //   User: "اواز مختلف شامل کرو اپنی مرضی سے یوزر سلیکٹ کر سکے"
   if (body.alarmSound !== undefined) {
-    const validSounds = ["beep", "chime", "dingdong", "alarm", "siren", "melody"];
+    // v2.10.161: + fault / emergency / urgent (machine-fault style alarms)
+    const validSounds = ["fault", "emergency", "urgent", "beep", "chime", "dingdong", "alarm", "siren", "melody"];
     const s = String(body.alarmSound);
-    data.alarmSound = validSounds.includes(s) ? s : "beep";
+    data.alarmSound = validSounds.includes(s) ? s : "fault";
   }
   const settings = await db.settings.upsert({
     where: { id: "shop" },

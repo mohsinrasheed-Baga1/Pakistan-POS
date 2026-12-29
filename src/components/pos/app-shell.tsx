@@ -36,7 +36,6 @@ import { playAlarmSound as playSelectedAlarmSound } from "@/lib/alarm-sounds";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogFooter,
@@ -356,6 +355,9 @@ export function AppShell({ user, settings }: AppShellProps) {
   //   dialog on ANY view, and play an alert sound (Web Audio triple
   //   beep — no asset files needed, works offline in Electron).
   const [alarmOpen, setAlarmOpen] = React.useState(false);
+  // v2.10.161: which sound the fired alarm should use — kept in state so
+  //   the REPEATER effect (below) can keep replaying it until dismissed.
+  const [alarmSoundId, setAlarmSoundId] = React.useState<string | null>(null);
   const [alarmData, setAlarmData] = React.useState<{
     pendingCount: number;
     pendingDue: number;
@@ -377,7 +379,9 @@ export function AppShell({ user, settings }: AppShellProps) {
   //   whichever sound id is saved in Settings.alarmSound.
   //   User: "اواز ارہی ہے بالکل ٹھیک لیکن ایک ہی ہے اواز مختلف شامل کرو"
   const playAlarmSound = React.useCallback((soundId?: string | null) => {
-    playSelectedAlarmSound(soundId || "beep");
+    // v2.10.161: no hard-coded fallback — the library falls back to
+    //   DEFAULT_ALARM_SOUND ("fault", the machine-fault klaxon).
+    playSelectedAlarmSound(soundId);
   }, []);
 
   React.useEffect(() => {
@@ -431,12 +435,22 @@ export function AppShell({ user, settings }: AppShellProps) {
           pendingCount: pendingBills.length,
           pendingDue: pendingBills.reduce((sum, p) => sum + (Number(p.due) || 0), 0),
           pendingBills: pendingBills.slice(0, 10),
-          todayReceived: todayBills.reduce((sum, p) => sum + (Number(p.amountReceived) || 0), 0),
+          // v2.10.161: sum totalPaid (not amountReceived) — matches the
+          //   Bills tab and the POS "Bills Today" chip. amountReceived was 0
+          //   on all records made before v2.10.160.
+          todayReceived: todayBills.reduce((sum, p) => sum + (Number(p.totalPaid) || 0), 0),
           todayCount: todayBills.length,
           currency: s.currency || "Rs",
         });
         setAlarmOpen(true);
-        playAlarmSound(s.alarmSound);
+        // v2.10.161: remember which sound to loop — the repeater effect
+        //   below plays it and KEEPS playing it every ~6.5 s until the
+        //   user acknowledges the reminder (like a machine fault buzzer
+        //   that only stops when someone presses the button).
+        //   User: "جس طرح کسی بھی مشین کے اندر خرابی کے وقت وہ ایک خوفناک
+        //   اواز دیتا ہے... فوکس وئر کہیں پر بھی ہو تو بڑا بل پیمنٹ کا
+        //   نوٹیفکیشن دینا چاہیے"
+        setAlarmSoundId(s.alarmSound || null);
       } catch {
         // silent — alarms are best-effort
       }
@@ -450,6 +464,21 @@ export function AppShell({ user, settings }: AppShellProps) {
     };
   }, [playAlarmSound]);
   // ─── END v2.10.159: ALARM ENGINE ───────────────────────────────────────
+
+  // ─── v2.10.161: ALARM SOUND REPEATER ────────────────────────────────
+  //   While the reminder dialog is open, the selected alarm sound plays,
+  //   then replays every 6.5 s — the sound does NOT stop until the user
+  //   acknowledges (dismisses) the dialog. This is what makes it a real
+  //   ALERT: even with focus/attention elsewhere in the shop, the noise
+  //   keeps pulling the cashier back to the screen.
+  React.useEffect(() => {
+    if (!alarmOpen) return;
+    playAlarmSound(alarmSoundId);
+    const repeater = setInterval(() => {
+      playAlarmSound(alarmSoundId);
+    }, 6500);
+    return () => clearInterval(repeater);
+  }, [alarmOpen, alarmSoundId, playAlarmSound]);
 
   // Global shortcuts: Ctrl+Shift+P → POS, Ctrl+C → Calculator (any page)
   React.useEffect(() => {
@@ -737,89 +766,118 @@ export function AppShell({ user, settings }: AppShellProps) {
 
       {/* v2.10.159: Bill Payment Reminder alarm dialog — fires at the
           user-set daily times (Settings → Alarms & Reminders) */}
+      {/* ─── v2.10.161: BIG bill-payment reminder ─────────────────────
+          User: "فوکس وئر کہیں پر بھی ہو تو بڑا بل پیمنٹ کا نوٹیفکیشن
+          دینا چاہیے کہ یعنی بل پے نہیں ہوئے اس طرح کا میسج ائے ریمائنڈر
+          پورا ائے پتہ چلے" — the reminder must be BIG, red, impossible to
+          miss, with the alarm sound REPEATING until acknowledged (see the
+          repeater effect above). Machine-fault energy. */}
       <Dialog open={alarmOpen} onOpenChange={setAlarmOpen}>
-        <DialogContent className="max-w-lg">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-lg">
-              <BellRing className="w-5 h-5 text-amber-600" />
-              Bill Payment Reminder — بل پیمنٹ یاد دہانی
-            </DialogTitle>
-            <DialogDescription>
-              یہ بل ابھی پے ہونے والے ہیں — bills that still need to be paid
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="space-y-3">
-            {/* Summary cards */}
-            <div className="grid grid-cols-2 gap-3">
-              <div className="rounded-lg border-2 border-red-300 bg-red-50 p-3">
-                <div className="text-xs font-semibold text-red-700">
-                  Pending Bills — بقایا بل
-                </div>
-                <div className="text-2xl font-black text-red-700 tabular-nums">
-                  {alarmData.pendingCount}
-                </div>
-                <div className="text-xs text-red-600">
-                  Total due: {alarmData.currency}{" "}
-                  {alarmData.pendingDue.toLocaleString()}
-                </div>
-              </div>
-              <div className="rounded-lg border-2 border-emerald-300 bg-emerald-50 p-3">
-                <div className="text-xs font-semibold text-emerald-700">
-                  Collected Today — آج کی وصولی
-                </div>
-                <div className="text-2xl font-black text-emerald-700 tabular-nums">
-                  {alarmData.currency} {alarmData.todayReceived.toLocaleString()}
-                </div>
-                <div className="text-xs text-emerald-600">
-                  {alarmData.todayCount} bill(s) today
-                </div>
+        <DialogContent className="max-w-3xl p-0 gap-0 overflow-hidden border-4 border-red-600 shadow-2xl shadow-red-600/40 [&>button]:z-20">
+          {/* Big red banner header */}
+          <div className="bg-gradient-to-r from-red-700 via-red-600 to-rose-600 px-6 py-4 flex items-center gap-4">
+            <span className="animate-alarm-shake inline-flex">
+              <BellRing className="w-12 h-12 text-white" strokeWidth={2.5} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <DialogTitle className="text-2xl font-black text-white leading-tight tracking-wide">
+                BILL PAYMENT REMINDER
+              </DialogTitle>
+              <div className="text-xl font-black text-red-50" dir="rtl">
+                بل پیمنٹ کی یاد دہانی
               </div>
             </div>
-
-            {/* Pending bills list (top 10) */}
-            {alarmData.pendingBills.length > 0 && (
-              <div className="rounded-lg border max-h-56 overflow-y-auto">
-                <table className="w-full text-sm">
-                  <thead className="bg-muted/50 sticky top-0">
-                    <tr>
-                      <th className="text-left px-3 py-2 font-semibold">Bill</th>
-                      <th className="text-left px-3 py-2 font-semibold">Customer</th>
-                      <th className="text-right px-3 py-2 font-semibold">Due</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {alarmData.pendingBills.map((p: any) => (
-                      <tr key={p.id} className="border-t">
-                        <td className="px-3 py-2 capitalize">
-                          <span className="inline-flex items-center gap-1">
-                            <FileText className="w-3.5 h-3.5 text-muted-foreground" />
-                            {p.category}
-                          </span>
-                        </td>
-                        <td className="px-3 py-2">
-                          {p.consumerName || "—"}
-                        </td>
-                        <td className="px-3 py-2 text-right font-bold text-red-600 tabular-nums">
-                          {alarmData.currency} {(Number(p.due) || 0).toLocaleString()}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-
-            {alarmData.pendingCount === 0 && (
-              <div className="rounded-lg border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-700 font-semibold text-center">
-                No pending bills — سب بل پے ہو چکے ہیں ✔
-              </div>
-            )}
+            <span className="animate-alarm-blink hidden sm:inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 text-sm font-black text-red-700 whitespace-nowrap">
+              ● REMINDER
+            </span>
           </div>
 
-          <DialogFooter className="gap-2">
+          <div className="p-6 space-y-4">
+            {alarmData.pendingCount > 0 ? (
+              <>
+                {/* THE headline — impossible to miss */}
+                <div className="rounded-xl border-4 border-red-500 bg-red-50 p-5 text-center">
+                  <div className="text-sm font-black uppercase tracking-widest text-red-700">
+                    Bills NOT paid yet
+                  </div>
+                  <div className="text-6xl font-black text-red-600 tabular-nums leading-none my-2 animate-alarm-pulse inline-block">
+                    {alarmData.pendingCount}
+                  </div>
+                  <div className="text-2xl font-black text-red-700" dir="rtl">
+                    بل ابھی تک پے نہیں ہوئے!
+                  </div>
+                  <div className="mt-3 text-lg font-bold text-red-800">
+                    Total Due: {alarmData.currency}{" "}
+                    <span className="text-3xl font-black tabular-nums">
+                      {alarmData.pendingDue.toLocaleString()}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Pending bills list (top 10) */}
+                {alarmData.pendingBills.length > 0 && (
+                  <div className="rounded-lg border-2 border-red-200 max-h-44 overflow-y-auto">
+                    <table className="w-full text-sm">
+                      <thead className="bg-red-100/70 sticky top-0">
+                        <tr>
+                          <th className="text-left px-3 py-2 font-bold text-red-800">Bill</th>
+                          <th className="text-left px-3 py-2 font-bold text-red-800">Customer</th>
+                          <th className="text-right px-3 py-2 font-bold text-red-800">Due</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {alarmData.pendingBills.map((p: any) => (
+                          <tr key={p.id} className="border-t border-red-100">
+                            <td className="px-3 py-2 capitalize">
+                              <span className="inline-flex items-center gap-1">
+                                <FileText className="w-3.5 h-3.5 text-red-500" />
+                                {p.category}
+                              </span>
+                            </td>
+                            <td className="px-3 py-2">
+                              {p.consumerName || "—"}
+                            </td>
+                            <td className="px-3 py-2 text-right font-bold text-red-600 tabular-nums">
+                              {alarmData.currency} {(Number(p.due) || 0).toLocaleString()}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </>
+            ) : (
+              <div className="rounded-xl border-4 border-emerald-400 bg-emerald-50 p-5 text-center">
+                <div className="text-2xl font-black text-emerald-700">
+                  No pending bills ✔
+                </div>
+                <div className="text-xl font-black text-emerald-700" dir="rtl">
+                  سب بل پے ہو چکے ہیں
+                </div>
+              </div>
+            )}
+
+            {/* Collected today — context so the shopkeeper can reconcile */}
+            <div className="rounded-xl border-2 border-emerald-300 bg-emerald-50 p-4 flex items-center justify-between">
+              <div>
+                <div className="text-sm font-bold text-emerald-800">
+                  Collected Today — آج کی وصولی
+                </div>
+                <div className="text-xs text-emerald-700">
+                  {alarmData.todayCount} bill(s) received today
+                </div>
+              </div>
+              <div className="text-3xl font-black text-emerald-700 tabular-nums">
+                {alarmData.currency} {alarmData.todayReceived.toLocaleString()}
+              </div>
+            </div>
+          </div>
+
+          <DialogFooter className="px-6 pb-6 gap-3">
             <Button
               variant="outline"
+              className="h-12 px-6 text-base font-bold border-2"
               onClick={() => {
                 setAlarmOpen(false);
                 if (settings?.enableLoadBill) {
@@ -832,11 +890,13 @@ export function AppShell({ user, settings }: AppShellProps) {
             >
               View Bills
             </Button>
+            {/* BIG acknowledge button — pressing it is what stops the
+                repeating alarm sound (like silencing a machine fault). */}
             <Button
-              className="bg-amber-600 hover:bg-amber-700 font-bold"
+              className="h-12 px-8 text-lg font-black bg-red-600 hover:bg-red-700"
               onClick={() => setAlarmOpen(false)}
             >
-              Dismiss — ٹھیک ہے
+              OK — ٹھیک ہے
             </Button>
           </DialogFooter>
         </DialogContent>

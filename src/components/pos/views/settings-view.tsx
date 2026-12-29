@@ -4397,7 +4397,9 @@ function AlarmSettingsCard({
   const [enabled, setEnabled] = React.useState<boolean>(!!settings?.alarmEnabled);
   const [times, setTimes] = React.useState<string[]>(parseTimes(settings?.alarmTimes));
   // v2.10.160: selected notification sound (beep | chime | dingdong | alarm | siren | melody)
-  const [sound, setSound] = React.useState<string>(settings?.alarmSound || "beep");
+  // v2.10.161: default is now "fault" (Machine Fault klaxon) — the
+  //   serious alarm the user asked for. See DEFAULT_ALARM_SOUND.
+  const [sound, setSound] = React.useState<string>(settings?.alarmSound || "fault");
   const [newTime, setNewTime] = React.useState("");
   const [saving, setSaving] = React.useState(false);
 
@@ -4405,7 +4407,7 @@ function AlarmSettingsCard({
   React.useEffect(() => {
     setEnabled(!!settings?.alarmEnabled);
     setTimes(parseTimes(settings?.alarmTimes));
-    setSound(settings?.alarmSound || "beep");
+    setSound(settings?.alarmSound || "fault");
   }, [settings?.alarmEnabled, settings?.alarmTimes, settings?.alarmSound]);
 
   function addTime() {
@@ -4536,7 +4538,8 @@ function AlarmSettingsCard({
           </p>
         </div>
 
-        {/* v2.10.160: Notification sound picker — 6 different sounds.
+        {/* v2.10.160/161: Notification sound picker — 9 sounds (3 new MACHINE-FAULT
+            style alarms at the top: Machine Fault / Emergency / Urgent).
             User: "نوٹیفکیشن کے واضح مختلف فیڈ کرو اپنی مرضی سے یوزر سلیکٹ
             کر سکے ... ایک ہی ہے اواز مختلف شامل کرو" */}
         <div className="space-y-3">
@@ -4593,7 +4596,11 @@ function AlarmSettingsCard({
           </div>
           <p className="text-xs text-muted-foreground">
             Press ▶ to listen to each sound, then click a sound to select it.
-            The selected sound plays for every reminder notification.
+            The selected sound plays for every reminder notification — and now
+            REPEATS until you press OK, so it cannot be missed.
+            <span className="font-bold" dir="rtl">
+              {" "}سرخی میں تین نئی خوفناک مشین فالٹ اوازیں شامل ہیں۔
+            </span>
           </p>
         </div>
 
