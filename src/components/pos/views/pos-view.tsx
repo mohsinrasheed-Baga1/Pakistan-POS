@@ -21,6 +21,8 @@ import {
   PackageOpen,
   RefreshCw,
   FileText,  // v2.10.111: Bill Payment button icon
+  Landmark,  // v2.10.159: bank account strip icon
+  Building2, // v2.10.159: bank account strip total icon
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -47,6 +49,127 @@ import { Receipt } from "@/components/pos/receipt";
 
 interface PosViewProps {
   settings: any;
+}
+
+// ─── v2.10.159: Bank Accounts Strip ────────────────────────────────────────
+//   User: "بل مینجمنٹ کہ جو ہم بینک اکاؤنٹ اٹیچ کریں یعنی کیش ان کیش اؤٹ کے
+//   لیے اور بل پیمنٹ کے لیے ... اس کی ٹوٹل رقم وہاں اوپر شو ہونی چاہیے
+//   جتنے بھی ہم بینک ایڈ کریں گے وہ پی او ایس پیج کے اوپر شو ہونا ہے
+//   ہوتے رہنا چاہیے اور لائیو جب بھی ہم کیش ان کیش اؤٹ کریں تو کم یا
+//   زیادہ بیلنس ہوتا دکھائی دینا چاہیے مین پیج پر"
+//
+//   Shows every WalletAccount (JazzCash / Easypaisa / Bank) added in
+//   Load & Bill Management, with its LIVE balance, plus a TOTAL chip and
+//   a "Bills Today" chip (total bill payments received today). Balances
+//   refresh: on mount, every 30 s, when the window regains focus, and on
+//   the "pos:refresh-accounts" custom event (fired after a Bill Payment
+//   is saved or a wallet transaction completes).
+function BankAccountsStrip({ settings }: PosViewProps) {
+  const currency = settings?.currency || "Rs";
+  const [accounts, setAccounts] = React.useState<any[]>([]);
+  const [billsToday, setBillsToday] = React.useState(0);
+  const [loaded, setLoaded] = React.useState(false);
+
+  const load = React.useCallback(async () => {
+    try {
+      const [accRes, billRes] = await Promise.all([
+        fetch("/api/load-bill/wallet-accounts", { cache: "no-store" }),
+        fetch(
+          `/api/load-bill/bill-payment?from=${encodeURIComponent(
+            new Date(new Date().setHours(0, 0, 0, 0)).toISOString()
+          )}`,
+          { cache: "no-store" }
+        ),
+      ]);
+      if (accRes.ok) {
+        const data = await accRes.json();
+        setAccounts((data.accounts || []).filter((a: any) => a.active !== false));
+      }
+      if (billRes.ok) {
+        const data = await billRes.json();
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        setBillsToday(
+          (data.payments || [])
+            .filter((p: any) => new Date(p.createdAt) >= today)
+            .reduce((s: number, p: any) => s + (Number(p.amountReceived) || 0), 0)
+        );
+      }
+    } catch {
+      // silent — the strip is informational
+    } finally {
+      setLoaded(true);
+    }
+  }, []);
+
+  React.useEffect(() => {
+    load();
+    const poll = setInterval(load, 30000);
+    const onFocus = () => load();
+    const onRefresh = () => load();
+    window.addEventListener("focus", onFocus);
+    window.addEventListener("pos:refresh-accounts", onRefresh as EventListener);
+    return () => {
+      clearInterval(poll);
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("pos:refresh-accounts", onRefresh as EventListener);
+    };
+  }, [load]);
+
+  const total = accounts.reduce((s, a) => s + (Number(a.balance) || 0), 0);
+
+  const providerStyle = (p: string) =>
+    p === "JAZZCASH"
+      ? "border-red-300 bg-red-50 text-red-700"
+      : p === "EASYPAISA"
+      ? "border-green-300 bg-green-50 text-green-700"
+      : "border-blue-300 bg-blue-50 text-blue-700";
+
+  return (
+    <div className="flex items-center gap-2 overflow-x-auto pb-1 -mx-1 px-1">
+      <div className="flex items-center gap-1.5 text-xs font-bold text-muted-foreground whitespace-nowrap pr-1">
+        <Building2 className="w-4 h-4 text-blue-600" />
+        Accounts
+      </div>
+      {accounts.map((a) => (
+        <div
+          key={a.id}
+          className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 whitespace-nowrap shadow-sm ${providerStyle(
+            a.provider
+          )}`}
+          title={`${a.name}${a.accountNumber ? " — " + a.accountNumber : ""}${
+            a.phoneNumber ? " — " + a.phoneNumber : ""
+          }`}
+        >
+          {a.provider === "BANK" ? (
+            <Landmark className="w-4 h-4 flex-shrink-0" />
+          ) : (
+            <Smartphone className="w-4 h-4 flex-shrink-0" />
+          )}
+          <span className="text-xs font-semibold max-w-[140px] truncate">{a.name}</span>
+          <span className="text-sm font-black tabular-nums">
+            {formatMoney(Number(a.balance) || 0, currency)}
+          </span>
+        </div>
+      ))}
+      {accounts.length === 0 && loaded && (
+        <span className="text-xs text-muted-foreground whitespace-nowrap">
+          No bank/wallet accounts — add them in Load &amp; Bill Management
+        </span>
+      )}
+      {accounts.length > 0 && (
+        <div className="flex items-center gap-2 rounded-lg border-2 border-blue-600 bg-blue-600 text-white px-3 py-1.5 whitespace-nowrap shadow-sm flex-shrink-0">
+          <span className="text-xs font-semibold">TOTAL</span>
+          <span className="text-sm font-black tabular-nums">{formatMoney(total, currency)}</span>
+        </div>
+      )}
+      <div className="flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 text-amber-800 px-3 py-1.5 whitespace-nowrap shadow-sm flex-shrink-0">
+        <FileText className="w-4 h-4 flex-shrink-0" />
+        <span className="text-xs font-semibold">Bills Today</span>
+        <span className="text-sm font-black tabular-nums">{formatMoney(billsToday, currency)}</span>
+      </div>
+    </div>
+  );
 }
 
 export function PosView({ settings }: PosViewProps) {
@@ -1266,6 +1389,10 @@ export function PosView({ settings }: PosViewProps) {
       setBillPayCustomer("");
       setBillItems([{ category: "electricity", amount: "", charges: "" }]);
       setBillPayReceived("");
+      // v2.10.159: refresh the bank accounts strip immediately (Bills Today)
+      try {
+        window.dispatchEvent(new Event("pos:refresh-accounts"));
+      } catch {}
       setTimeout(() => searchRef.current?.focus(), 50);
     } catch {
       toast.error("Network error");
@@ -1612,7 +1739,12 @@ export function PosView({ settings }: PosViewProps) {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      {/* v2.10.159: Bank accounts strip (live balances) at the TOP of the
+          POS page — every JazzCash / Easypaisa / Bank account from Load &
+          Bill Management + TOTAL + Bills Today, always visible, live. */}
+      <BankAccountsStrip settings={settings} />
+
+      <div className="flex items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold flex items-center gap-2">
             <ShoppingCart className="w-6 h-6 text-emerald-600" />
@@ -1621,113 +1753,6 @@ export function PosView({ settings }: PosViewProps) {
           <p className="text-sm text-muted-foreground mt-1">
             Select products or scan a barcode
           </p>
-        </div>
-        <div className="flex items-center gap-2">
-          {/* 3-way price toggle: Retail / Wholesale / Shopkeeper */}
-          <div className="flex rounded-lg border-2 overflow-hidden shadow-sm">
-            <button
-              onClick={() => cart.setSaleType("RETAIL")}
-              className={`px-4 py-2 text-sm font-bold transition-all ${
-                cart.saleType === "RETAIL"
-                  ? "bg-emerald-600 text-white shadow-inner"
-                  : "bg-background hover:bg-emerald-50 text-emerald-700"
-              }`}
-            >
-              Regular
-            </button>
-            <button
-              onClick={() => cart.setSaleType("WHOLESALE")}
-              className={`px-4 py-2 text-sm font-bold transition-all border-l-2 ${
-                cart.saleType === "WHOLESALE"
-                  ? "bg-amber-500 text-white shadow-inner"
-                  : "bg-background hover:bg-amber-50 text-amber-700"
-              }`}
-            >
-              Wholesale
-            </button>
-            <button
-              onClick={() => cart.setSaleType("SHOPKEEPER")}
-              className={`px-4 py-2 text-sm font-bold transition-all border-l-2 ${
-                cart.saleType === "SHOPKEEPER"
-                  ? "bg-purple-600 text-white shadow-inner"
-                  : "bg-background hover:bg-purple-50 text-purple-700"
-              }`}
-            >
-              Shopkeeper
-            </button>
-          </div>
-          {/* v2.10.106: Purchase button — record purchases (stock buying)
-              User: "پرچیز پر کلک کرنے پر جو بھی ہم پرچیز کریں گے جتنے
-              رقم کی وہ چیز پرچیز کریں گے تو وہ اس کے اندر انٹری کریں
-              اور رپورٹ کے اندر بھی دکھانا ہے کہ ٹوٹل اج پرچیز کتنے کی ہے" */}
-          <Button
-            variant="outline"
-            onClick={() => setPurchaseDialogOpen(true)}
-            className="border-blue-300 text-blue-700 hover:bg-blue-50 font-bold"
-            title="Record a purchase (stock buying)"
-          >
-            <Package className="w-4 h-4 mr-2" /> Purchase
-          </Button>
-          {/* v2.10.108: Cash In button — record opening cash / cash in / cash out
-              User: "صبح جب اوپننگ ہو شاپ کی تو کیش جو ہم نے گلے کے اندر ان کرنا ہے
-              ٹوٹل کتنا کیش ہے تو ہم لکھ سکیں تو رپورٹ کے اندر بھی ٹوٹل کیش جو ان کی
-              ہے وہ شو ہو سیل زیرو لیکن کیش جو ہمارے پاس دکان میں موجود ہوگا وہ دکھائے گا" */}
-          <Button
-            variant="outline"
-            onClick={() => {
-              setCashInType("OPENING");
-              setCashInAmount("");
-              setCashInDescription("");
-              setCashInDialogOpen(true);
-            }}
-            className="border-emerald-400 text-emerald-700 hover:bg-emerald-50 font-bold"
-            title="Record opening cash / cash in / cash out"
-          >
-            <Banknote className="w-4 h-4 mr-2" /> Cash In
-          </Button>
-          {/* v2.10.111: Bill Payment button — replaces the v2.10.110
-              "Cash Close" button. Opens a quick dialog to collect a bill
-              from customer (electricity/gas/water/internet). Records:
-              - bill amount (the actual bill liability)
-              - extra charges (profit — calculated separately)
-              - total received from customer
-              - remaining balance (due, auto-calculated)
-              Enter to save. Shows in Load & Bill Management → Bill tab.
-              NOT shown in Reports.
-              User: "اس کی جگہ بل پیمنٹ کا ایک بٹن لگا دو جہاں پر کسٹمر
-              کا جتنا بل ہے وہ اور کسٹمر سے ایکسٹرا چارجز جو لیے ہیں اور
-              کسٹمر سے ٹوٹل جو پیمنٹ وصول کی ہے اور بقایا کتنا بچے گا
-              انٹر دبانے کے بعد ٹرانزیکشن کمپلیٹ ہو جائے گی یہ سارا
-              حساب رپورٹ کے اندر نہیں ائے گا یہ حساب ٹب لوڈ اینڈ بل
-              مینجمنٹ کے اندر ائے گا" */}
-          <Button
-            variant="outline"
-            onClick={() => {
-              // v2.10.112: Reset to single-bill state when opening dialog
-              setBillItems([{ category: "electricity", amount: "", charges: "" }]);
-              setBillPayReceived("");
-              setBillPayCustomer("");
-              setBillPayDialogOpen(true);
-            }}
-            className="border-amber-400 text-amber-700 hover:bg-amber-50 font-bold"
-            title="Collect a bill payment from customer (Ctrl+B shortcut)"
-          >
-            <FileText className="w-4 h-4 mr-2" /> Bill Payment
-          </Button>
-          <Button
-            variant="outline"
-            onClick={() => setReturnOpen(true)}
-            className="border-emerald-200 text-emerald-700 hover:bg-emerald-50"
-          >
-            <RotateCcw className="w-4 h-4 mr-2" /> Return
-          </Button>
-          <Button
-            variant="outline"
-            onClick={() => setCalcOpen(true)}
-            className="border-emerald-200 text-emerald-700 hover:bg-emerald-50"
-          >
-            <Calculator className="w-4 h-4 mr-2" /> Calculator
-          </Button>
         </div>
       </div>
 
@@ -1749,6 +1774,109 @@ export function PosView({ settings }: PosViewProps) {
               }}
               className="pl-10 h-11"
             />
+          </div>
+
+          {/* v2.10.159: ACTION BUTTONS ROW — moved DOWN from the page header
+              to sit right with the search bar.
+              User: "یہاں پر اوپر باقی بٹن لگے ہوئے ہیں اور بٹن کو نیچے بالکل
+              سرچ لائن بار کے ساتھ کر دو اور اس کے اوپر ... بینک اکاؤنٹ ...
+              ٹوٹل رقم وہاں اوپر شو ہونی چاہیے"
+              (buttons go down next to the search line; the top shows the
+              bank accounts strip instead) */}
+          <div className="flex flex-wrap items-center gap-2">
+            {/* 3-way price toggle: Retail / Wholesale / Shopkeeper */}
+            <div className="flex rounded-lg border-2 overflow-hidden shadow-sm">
+              <button
+                onClick={() => cart.setSaleType("RETAIL")}
+                className={`px-4 py-2 text-sm font-bold transition-all ${
+                  cart.saleType === "RETAIL"
+                    ? "bg-emerald-600 text-white shadow-inner"
+                    : "bg-background hover:bg-emerald-50 text-emerald-700"
+                }`}
+              >
+                Regular
+              </button>
+              <button
+                onClick={() => cart.setSaleType("WHOLESALE")}
+                className={`px-4 py-2 text-sm font-bold transition-all border-l-2 ${
+                  cart.saleType === "WHOLESALE"
+                    ? "bg-amber-500 text-white shadow-inner"
+                    : "bg-background hover:bg-amber-50 text-amber-700"
+                }`}
+              >
+                Wholesale
+              </button>
+              <button
+                onClick={() => cart.setSaleType("SHOPKEEPER")}
+                className={`px-4 py-2 text-sm font-bold transition-all border-l-2 ${
+                  cart.saleType === "SHOPKEEPER"
+                    ? "bg-purple-600 text-white shadow-inner"
+                    : "bg-background hover:bg-purple-50 text-purple-700"
+                }`}
+              >
+                Shopkeeper
+              </button>
+            </div>
+            {/* v2.10.106: Purchase button — record purchases (stock buying)
+                User: "پرچیز پر کلک کرنے پر جو بھی ہم پرچیز کریں گے جتنے
+                رقم کی وہ چیز پرچیز کریں گے تو وہ اس کے اندر انٹری کریں
+                اور رپورٹ کے اندر بھی دکھانا ہے کہ ٹوٹل اج پرچیز کتنے کی ہے" */}
+            <Button
+              variant="outline"
+              onClick={() => setPurchaseDialogOpen(true)}
+              className="border-blue-300 text-blue-700 hover:bg-blue-50 font-bold"
+              title="Record a purchase (stock buying)"
+            >
+              <Package className="w-4 h-4 mr-2" /> Purchase
+            </Button>
+            {/* v2.10.108: Cash In button — record opening cash / cash in / cash out
+                User: "صبح جب اوپننگ ہو شاپ کی تو کیش جو ہم نے گلے کے اندر ان کرنا ہے
+                ٹوٹل کتنا کیش ہے تو ہم لکھ سکیں تو رپورٹ کے اندر بھی ٹوٹل کیش جو ان کی
+                ہے وہ شو ہو سیل زیرو لیکن کیش جو ہمارے پاس دکان میں موجود ہوگا وہ دکھائے گا" */}
+            <Button
+              variant="outline"
+              onClick={() => {
+                setCashInType("OPENING");
+                setCashInAmount("");
+                setCashInDescription("");
+                setCashInDialogOpen(true);
+              }}
+              className="border-emerald-400 text-emerald-700 hover:bg-emerald-50 font-bold"
+              title="Record opening cash / cash in / cash out"
+            >
+              <Banknote className="w-4 h-4 mr-2" /> Cash In
+            </Button>
+            {/* v2.10.111: Bill Payment button — quick bill collection dialog.
+                Records bill amount + extra charges + total received + due.
+                Shows in Load & Bill Management → Bill tab. NOT in Reports. */}
+            <Button
+              variant="outline"
+              onClick={() => {
+                // v2.10.112: Reset to single-bill state when opening dialog
+                setBillItems([{ category: "electricity", amount: "", charges: "" }]);
+                setBillPayReceived("");
+                setBillPayCustomer("");
+                setBillPayDialogOpen(true);
+              }}
+              className="border-amber-400 text-amber-700 hover:bg-amber-50 font-bold"
+              title="Collect a bill payment from customer (Ctrl+B shortcut)"
+            >
+              <FileText className="w-4 h-4 mr-2" /> Bill Payment
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => setReturnOpen(true)}
+              className="border-emerald-200 text-emerald-700 hover:bg-emerald-50"
+            >
+              <RotateCcw className="w-4 h-4 mr-2" /> Return
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => setCalcOpen(true)}
+              className="border-emerald-200 text-emerald-700 hover:bg-emerald-50"
+            >
+              <Calculator className="w-4 h-4 mr-2" /> Calculator
+            </Button>
           </div>
 
           {/* category chips */}
@@ -1779,7 +1907,7 @@ export function PosView({ settings }: PosViewProps) {
           </div>
 
           {loading ? (
-            <ScrollArea className="h-[calc(100vh-280px)] pr-2">
+            <ScrollArea className="h-[calc(100vh-360px)] pr-2">
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
                 {Array.from({ length: 8 }).map((_, i) => (
                   <div
@@ -1797,7 +1925,7 @@ export function PosView({ settings }: PosViewProps) {
               </CardContent>
             </Card>
           ) : (
-            <ScrollArea className="h-[calc(100vh-280px)] pr-2">
+            <ScrollArea className="h-[calc(100vh-360px)] pr-2">
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
                 {products.map((p, idx) => (
                 <button

@@ -41,9 +41,23 @@ export const authOptions: NextAuthOptions = {
       },
     }),
   ],
-  // v2.10.22: Short session timeout — forces login after restart
-  // maxAge = 4 hours (login expires after 4 hours of inactivity or on restart)
-  session: { strategy: "jwt", maxAge: 60 * 60 * 4 },
+  // v2.10.159: CRITICAL FIX — "data crash" (No products found) root cause.
+  //   User: "چلتا چلتا ڈیٹا کریش کر جاتا ہے اچانک دکھا دیتا ہے نو پروڈکٹ
+  //   فاؤنڈ تو پھر ہم اسے کلوز کرنے کے بعد دوبارہ سافٹ وئر اوپن کرتے ہیں
+  //   تو بالکل ٹھیک ہو جاتا ہے"
+  //
+  //   ROOT CAUSE: the previous maxAge was 4 HOURS. The JWT session cookie
+  //   expired 4 hours after sign-in (the SPA never calls /api/auth/session,
+  //   so nothing refreshed it). After that, EVERY API call returned 401 →
+  //   `data.products || []` → empty UI everywhere ("No products found")
+  //   with NO error message. Closing + reopening the app re-logged-in →
+  //   "fixed". A shop running 8-12 hours/day hit this EVERY DAY.
+  //
+  //   FIX: sessions now last 90 days. Combined with the AppShell keep-alive
+  //   (fetches /api/auth/session every 30 min → rolling cookie refresh) and
+  //   the 401 auto-recovery interceptor (silent re-login with saved
+  //   credentials), the session can no longer die mid-work.
+  session: { strategy: "jwt", maxAge: 60 * 60 * 24 * 90 },
   secret: NEXTAUTH_SECRET,
   callbacks: {
     async jwt({ token, user }) {

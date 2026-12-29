@@ -96,6 +96,8 @@ import {
   Barcode as BarcodeIcon,
   Smartphone,
   DollarSign,
+  BellRing,  // v2.10.159: Alarm settings section
+  Plus,      // v2.10.159: add alarm time
 } from "lucide-react";
 import {
   Collapsible,
@@ -264,6 +266,9 @@ export function SettingsView() {
         posServiceTaxEnabled: pick("posServiceTaxEnabled" as any),
         posServiceTaxPercent: pick("posServiceTaxPercent" as any),
         posServiceTaxMinItems: pick("posServiceTaxMinItems" as any),
+        // v2.10.159: Alarm settings (daily bill-payment reminders)
+        alarmEnabled: pick("alarmEnabled" as any),
+        alarmTimes: pick("alarmTimes" as any),
       };
       const res = await fetch("/api/settings", {
         method: "PUT",
@@ -329,6 +334,7 @@ export function SettingsView() {
           { id: "receipt", label: "Receipt Settings", icon: Receipt, color: "emerald" },
           // v2.10.129: New POS Settings section — scan behavior + sticker layout
           { id: "pos", label: "POS Settings", icon: ScanBarcode, color: "emerald" },
+          { id: "alarm", label: "Alarms & Reminders", icon: BellRing, color: "amber" },
           { id: "license", label: "License Info", icon: ShieldCheck, color: "amber" },
         ].map((item) => {
           const Icon = item.icon;
@@ -373,6 +379,7 @@ export function SettingsView() {
       {activeSection === "receipt" && <ReceiptSettingsPage />}
       {/* v2.10.129: POS Settings — scan behavior + sticker layout */}
       {activeSection === "pos" && <POSSettingsCard settings={settings} />}
+      {activeSection === "alarm" && <AlarmSettingsCard settings={settings} onSave={savePartial} />}
       {activeSection === "license" && <LicenseSettingsCard />}
     </div>
   );
@@ -4349,6 +4356,208 @@ function DataMigrationCard() {
           </AlertDialogContent>
         </AlertDialog>
         <input ref={fileRef} type="file" accept=".db,.sqlite,.sqlite3" onChange={handleImport} className="hidden" />
+      </CardContent>
+    </Card>
+  );
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// v2.10.159: Alarm Settings Card — daily bill-payment reminder times.
+//   User: "بل پیمنٹ کے لیے ہم جو پیمنٹ لیتے ہیں تو اس کا ہمیں الرٹ
+//   نوٹیفکیشن بھی ملنا چاہیے کہ یہ بل ابھی پے ہونے والے ہیں وہ ہر روز
+//   ہم ٹائم سیٹ کریں گے کس ٹائم پر ہمیں نوٹیفکیشن ملنا چاہیے اور اواز
+//   آنی چاہیے ریمائنڈر دینا چاہیے سافٹ وئر کو ہمیں سیٹنگ کے اندر جا کر
+//   الارم کی ایک علیحدہ برانچ بنا دو کہ وہاں پر ہم ٹائمنگ سیٹ کریں کب
+//   کب ہم نوٹیفکیشن ملنا چاہیے"
+//
+//   Lets the shopkeeper set MULTIPLE daily times (e.g. 09:00, 14:00, 20:00).
+//   At each time (while the software is running), the app shows a reminder
+//   dialog listing PENDING bills (bills with due > 0) and today's bill
+//   collections, with a repeating alert sound.
+// ═════════════════════════════════════════════════════════════════════════════
+function AlarmSettingsCard({
+  settings,
+  onSave,
+}: {
+  settings: any;
+  onSave: (partial: any) => Promise<any>;
+}) {
+  // Parse saved times: settings.alarmTimes is a JSON array string
+  const parseTimes = (raw: any): string[] => {
+    try {
+      const arr = typeof raw === "string" ? JSON.parse(raw || "[]") : raw;
+      return Array.isArray(arr) ? arr.filter((t) => typeof t === "string") : [];
+    } catch {
+      return [];
+    }
+  };
+
+  const [enabled, setEnabled] = React.useState<boolean>(!!settings?.alarmEnabled);
+  const [times, setTimes] = React.useState<string[]>(parseTimes(settings?.alarmTimes));
+  const [newTime, setNewTime] = React.useState("");
+  const [saving, setSaving] = React.useState(false);
+
+  // Sync when settings reload (e.g. after save → parent refetch)
+  React.useEffect(() => {
+    setEnabled(!!settings?.alarmEnabled);
+    setTimes(parseTimes(settings?.alarmTimes));
+  }, [settings?.alarmEnabled, settings?.alarmTimes]);
+
+  function addTime() {
+    if (!newTime) {
+      toast.error("Pick a time first");
+      return;
+    }
+    if (times.includes(newTime)) {
+      toast.error("That time is already added");
+      return;
+    }
+    setTimes((prev) => [...prev, newTime].sort());
+    setNewTime("");
+  }
+
+  function removeTime(t: string) {
+    setTimes((prev) => prev.filter((x) => x !== t));
+  }
+
+  // Preview the alarm sound (same triple-beep the engine plays)
+  function playTestSound() {
+    try {
+      const Ctx =
+        (window as any).AudioContext || (window as any).webkitAudioContext;
+      if (!Ctx) return;
+      const ctx = new Ctx();
+      [0, 0.45, 0.9].forEach((delay) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.value = 880;
+        gain.gain.setValueAtTime(0.0001, ctx.currentTime + delay);
+        gain.gain.exponentialRampToValueAtTime(0.4, ctx.currentTime + delay + 0.05);
+        gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + delay + 0.35);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(ctx.currentTime + delay);
+        osc.stop(ctx.currentTime + delay + 0.4);
+      });
+      setTimeout(() => ctx.close().catch(() => {}), 2000);
+    } catch {}
+  }
+
+  async function handleSave() {
+    if (enabled && times.length === 0) {
+      toast.error("Add at least one reminder time (or turn alarms off)");
+      return;
+    }
+    setSaving(true);
+    try {
+      await onSave({ alarmEnabled: enabled, alarmTimes: JSON.stringify(times) });
+      toast.success(
+        enabled && times.length > 0
+          ? `Alarms saved — reminder at ${times.join(", ")} daily`
+          : "Alarms turned off"
+      );
+    } catch (e: any) {
+      toast.error(e?.message || "Save failed");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Card className="shadow-sm">
+      <CardHeader>
+        <CardTitle className="text-lg flex items-center gap-2">
+          <BellRing className="w-5 h-5 text-amber-600" />
+          Alarms &amp; Reminders — الارم
+        </CardTitle>
+        <CardDescription>
+          Daily bill-payment reminders. At each set time the software shows an
+          alert (with sound) listing pending bills that still need to be paid
+          — بل پیمنٹ کی یاد دہانی
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-5">
+        {/* Enable toggle */}
+        <div className="flex items-center justify-between rounded-lg border p-4">
+          <div>
+            <div className="font-semibold">Enable Alarms</div>
+            <div className="text-sm text-muted-foreground">
+              Show the daily reminder dialog + sound at the times set below
+            </div>
+          </div>
+          <Switch checked={enabled} onCheckedChange={setEnabled} />
+        </div>
+
+        {/* Times */}
+        <div className="space-y-3">
+          <div className="font-semibold">Reminder Times — کس وقت نوٹیفکیشن چاہیے</div>
+          {times.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {times.map((t) => (
+                <div
+                  key={t}
+                  className="flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5"
+                >
+                  <Clock className="w-4 h-4 text-amber-700" />
+                  <span className="font-bold tabular-nums">{t}</span>
+                  <button
+                    onClick={() => removeTime(t)}
+                    className="text-muted-foreground hover:text-red-600"
+                    title="Remove this time"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="flex items-center gap-2">
+            <Input
+              type="time"
+              value={newTime}
+              onChange={(e) => setNewTime(e.target.value)}
+              className="w-40"
+            />
+            <Button
+              type="button"
+              variant="outline"
+              onClick={addTime}
+              className="border-amber-400 text-amber-700 hover:bg-amber-50 font-bold"
+            >
+              <Plus className="w-4 h-4 mr-1" /> Add Time
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={playTestSound}
+              className="border-blue-300 text-blue-700 hover:bg-blue-50 font-bold"
+              title="Preview the alarm sound"
+            >
+              <BellRing className="w-4 h-4 mr-1" /> Test Sound
+            </Button>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Times are in your computer&apos;s local time. The reminder fires once
+            per time, per day, while the software is running.
+          </p>
+        </div>
+
+        {/* Save */}
+        <Button
+          onClick={handleSave}
+          disabled={saving}
+          className="bg-emerald-600 hover:bg-emerald-700 font-bold"
+        >
+          {saving ? (
+            <>
+              <Loader2 className="w-4 h-4 mr-2 animate-spin" /> Saving...
+            </>
+          ) : (
+            <>
+              <Save className="w-4 h-4 mr-2" /> Save Alarm Settings
+            </>
+          )}
+        </Button>
       </CardContent>
     </Card>
   );

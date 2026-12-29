@@ -24,11 +24,21 @@ import {
   Smartphone,
   PanelLeftClose,
   PanelLeftOpen,
+  BellRing,  // v2.10.159: alarm engine icon
+  FileText,  // v2.10.159: alarm dialog bill icon
 } from "lucide-react";
 import { useTheme } from "next-themes";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useAppStore, useCartStore, type View } from "@/stores/use-pos-store";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from "@/components/ui/dialog";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // v2.10.144: ViewErrorBoundary — catches render errors in any view so the
@@ -149,6 +159,81 @@ export function AppShell({ user, settings }: AppShellProps) {
 
   React.useEffect(() => setMounted(true), []);
 
+  // ─── v2.10.159: SESSION KEEP-ALIVE + 401 AUTO-RECOVERY ────────────────
+  //   Root cause of the "data crash" (sudden "No products found" everywhere,
+  //   fixed only by restarting the app): the JWT session expired 4 hours
+  //   after sign-in. After expiry EVERY API call returned 401, and the UI
+  //   silently rendered empty lists (no error toast). The user had to close
+  //   and reopen the app (re-login) to get data back.
+  //
+  //   Layer 1 (auth.ts): session maxAge is now 90 days.
+  //   Layer 2 (here): keep-alive — fetch /api/auth/session every 30 min so
+  //     next-auth re-issues the rolling session cookie (default updateAge
+  //     is 24h, so the keep-alive refreshes the cookie daily).
+  //   Layer 3 (here): 401 interceptor — if ANY /api/* call (except
+  //     /api/auth/*) returns 401, silently re-login with the credentials
+  //     saved at sign-in (pakpos_saved_login), then retry the original
+  //     request. If re-login fails → reload to the login screen. This can
+  //     never loop: at most one re-login attempt per 60 s, and the auth
+  //     endpoints themselves are never intercepted.
+  React.useEffect(() => {
+    // Layer 2: keep-alive
+    const keepAlive = setInterval(() => {
+      fetch("/api/auth/session", { cache: "no-store" }).catch(() => {});
+    }, 30 * 60 * 1000);
+
+    // Layer 3: 401 interceptor
+    const origFetch = window.fetch.bind(window);
+    let lastReloginAt = 0;
+    window.fetch = async (...args: Parameters<typeof fetch>) => {
+      const res = await origFetch(...args);
+      try {
+        if (res.status === 401) {
+          const url =
+            typeof args[0] === "string"
+              ? args[0]
+              : (args[0] as Request)?.url || "";
+          const isApi = url.includes("/api/");
+          const isAuth = url.includes("/api/auth/");
+          if (isApi && !isAuth && Date.now() - lastReloginAt > 60000) {
+            lastReloginAt = Date.now();
+            let reloggedIn = false;
+            try {
+              const saved = JSON.parse(
+                localStorage.getItem("pakpos_saved_login") || "null"
+              );
+              if (saved?.email && saved?.password) {
+                const { signIn } = await import("next-auth/react");
+                const r = await signIn("credentials", {
+                  email: saved.email,
+                  password: saved.password,
+                  redirect: false,
+                });
+                if (!r?.error) {
+                  reloggedIn = true;
+                  toast.success("Session restored — ڈیٹا دوبارہ جڑ گیا");
+                }
+              }
+            } catch {}
+            if (reloggedIn) {
+              // Retry the original request with the fresh cookie
+              return origFetch(...args);
+            }
+            // Could not re-login → show the login screen (server component
+            // will render <LoginScreen /> after reload)
+            window.location.reload();
+          }
+        }
+      } catch {}
+      return res;
+    };
+
+    return () => {
+      clearInterval(keepAlive);
+      window.fetch = origFetch;
+    };
+  }, []);
+
   // v2.10.152: Edit Sale recovery via PAGE RELOAD.
   //   When the user clicks Edit Sale, the handler stores sale items in
   //   sessionStorage and calls window.location.reload(). This useEffect
@@ -256,6 +341,124 @@ export function AppShell({ user, settings }: AppShellProps) {
 
   // Global calculator state — opens with Ctrl+C on ANY page
   const [calcOpen, setCalcOpen] = React.useState(false);
+
+  // ─── v2.10.159: ALARM ENGINE — daily bill-payment reminders ───────────
+  //   User: "بل پیمنٹ کے لیے ہم جو پیمنٹ لیتے ہیں تو اس کا ہمیں الرٹ
+  //   نوٹیفکیشن بھی ملنا چاہیے کہ یہ بل ابھی پے ہونے والے ہیں وہ ہر روز
+  //   ہم ٹائم سیٹ کریں گے ... اور اواز آنی چاہیے ریمائنڈر دینا چاہیے"
+  //
+  //   Every 30 s we check the current local time (HH:MM) against the
+  //   alarm times saved in Settings → Alarms & Reminders. On a match
+  //   (once per time per day — tracked in localStorage) we fetch the
+  //   pending bills (due > 0) + today's collections, show a reminder
+  //   dialog on ANY view, and play an alert sound (Web Audio triple
+  //   beep — no asset files needed, works offline in Electron).
+  const [alarmOpen, setAlarmOpen] = React.useState(false);
+  const [alarmData, setAlarmData] = React.useState<{
+    pendingCount: number;
+    pendingDue: number;
+    pendingBills: any[];
+    todayReceived: number;
+    todayCount: number;
+    currency: string;
+  }>({
+    pendingCount: 0,
+    pendingDue: 0,
+    pendingBills: [],
+    todayReceived: 0,
+    todayCount: 0,
+    currency: "Rs",
+  });
+
+  // Triple-beep alarm sound (Web Audio API — no files, offline-safe)
+  const playAlarmSound = React.useCallback(() => {
+    try {
+      const Ctx =
+        (window as any).AudioContext || (window as any).webkitAudioContext;
+      if (!Ctx) return;
+      const ctx = new Ctx();
+      // Two rounds of three beeps for attention
+      [0, 0.45, 0.9, 1.7, 2.15, 2.6].forEach((delay) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.value = 880;
+        gain.gain.setValueAtTime(0.0001, ctx.currentTime + delay);
+        gain.gain.exponentialRampToValueAtTime(0.4, ctx.currentTime + delay + 0.05);
+        gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + delay + 0.35);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(ctx.currentTime + delay);
+        osc.stop(ctx.currentTime + delay + 0.4);
+      });
+      setTimeout(() => ctx.close().catch(() => {}), 5000);
+    } catch {}
+  }, []);
+
+  React.useEffect(() => {
+    let stopped = false;
+
+    async function checkAlarm() {
+      if (stopped) return;
+      try {
+        // 1) Load alarm settings (fresh — the user may change them any time)
+        const sres = await fetch("/api/settings", { cache: "no-store" });
+        if (!sres.ok) return;
+        const sdata = await sres.json();
+        const s = sdata.settings || {};
+        if (!s.alarmEnabled) return;
+
+        let times: string[] = [];
+        try {
+          const arr = typeof s.alarmTimes === "string" ? JSON.parse(s.alarmTimes || "[]") : s.alarmTimes;
+          if (Array.isArray(arr)) times = arr.filter((t: any) => typeof t === "string");
+        } catch {}
+        if (times.length === 0) return;
+
+        // 2) Current local HH:MM
+        const now = new Date();
+        const hhmm = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+        if (!times.includes(hhmm)) return;
+
+        // 3) Fire once per (date, time) — tracked in localStorage
+        const dateKey = now.toISOString().slice(0, 10);
+        const firedKey = `pakpos_alarm_fired_${dateKey}_${hhmm}`;
+        if (localStorage.getItem(firedKey)) return;
+        localStorage.setItem(firedKey, "1");
+
+        // 4) Gather bill data: pending (due > 0) + today's collections
+        const bres = await fetch("/api/load-bill/bill-payment", { cache: "no-store" });
+        if (!bres.ok) return;
+        const bdata = await bres.json();
+        const payments: any[] = bdata.payments || [];
+
+        const todayStart = new Date();
+        todayStart.setHours(0, 0, 0, 0);
+        const pendingBills = payments.filter((p) => (Number(p.due) || 0) > 0);
+        const todayBills = payments.filter((p) => new Date(p.createdAt) >= todayStart);
+
+        setAlarmData({
+          pendingCount: pendingBills.length,
+          pendingDue: pendingBills.reduce((sum, p) => sum + (Number(p.due) || 0), 0),
+          pendingBills: pendingBills.slice(0, 10),
+          todayReceived: todayBills.reduce((sum, p) => sum + (Number(p.amountReceived) || 0), 0),
+          todayCount: todayBills.length,
+          currency: s.currency || "Rs",
+        });
+        setAlarmOpen(true);
+        playAlarmSound();
+      } catch {
+        // silent — alarms are best-effort
+      }
+    }
+
+    checkAlarm();
+    const timer = setInterval(checkAlarm, 30000);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+  }, [playAlarmSound]);
+  // ─── END v2.10.159: ALARM ENGINE ───────────────────────────────────────
 
   // Global shortcuts: Ctrl+Shift+P → POS, Ctrl+C → Calculator (any page)
   React.useEffect(() => {
@@ -540,6 +743,113 @@ export function AppShell({ user, settings }: AppShellProps) {
 
       {/* Global Calculator — opens with Ctrl+C on ANY page */}
       <GlobalCalculator open={calcOpen} onOpenChange={setCalcOpen} />
+
+      {/* v2.10.159: Bill Payment Reminder alarm dialog — fires at the
+          user-set daily times (Settings → Alarms & Reminders) */}
+      <Dialog open={alarmOpen} onOpenChange={setAlarmOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-lg">
+              <BellRing className="w-5 h-5 text-amber-600" />
+              Bill Payment Reminder — بل پیمنٹ یاد دہانی
+            </DialogTitle>
+            <DialogDescription>
+              یہ بل ابھی پے ہونے والے ہیں — bills that still need to be paid
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-3">
+            {/* Summary cards */}
+            <div className="grid grid-cols-2 gap-3">
+              <div className="rounded-lg border-2 border-red-300 bg-red-50 p-3">
+                <div className="text-xs font-semibold text-red-700">
+                  Pending Bills — بقایا بل
+                </div>
+                <div className="text-2xl font-black text-red-700 tabular-nums">
+                  {alarmData.pendingCount}
+                </div>
+                <div className="text-xs text-red-600">
+                  Total due: {alarmData.currency}{" "}
+                  {alarmData.pendingDue.toLocaleString()}
+                </div>
+              </div>
+              <div className="rounded-lg border-2 border-emerald-300 bg-emerald-50 p-3">
+                <div className="text-xs font-semibold text-emerald-700">
+                  Collected Today — آج کی وصولی
+                </div>
+                <div className="text-2xl font-black text-emerald-700 tabular-nums">
+                  {alarmData.currency} {alarmData.todayReceived.toLocaleString()}
+                </div>
+                <div className="text-xs text-emerald-600">
+                  {alarmData.todayCount} bill(s) today
+                </div>
+              </div>
+            </div>
+
+            {/* Pending bills list (top 10) */}
+            {alarmData.pendingBills.length > 0 && (
+              <div className="rounded-lg border max-h-56 overflow-y-auto">
+                <table className="w-full text-sm">
+                  <thead className="bg-muted/50 sticky top-0">
+                    <tr>
+                      <th className="text-left px-3 py-2 font-semibold">Bill</th>
+                      <th className="text-left px-3 py-2 font-semibold">Customer</th>
+                      <th className="text-right px-3 py-2 font-semibold">Due</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {alarmData.pendingBills.map((p: any) => (
+                      <tr key={p.id} className="border-t">
+                        <td className="px-3 py-2 capitalize">
+                          <span className="inline-flex items-center gap-1">
+                            <FileText className="w-3.5 h-3.5 text-muted-foreground" />
+                            {p.category}
+                          </span>
+                        </td>
+                        <td className="px-3 py-2">
+                          {p.consumerName || "—"}
+                        </td>
+                        <td className="px-3 py-2 text-right font-bold text-red-600 tabular-nums">
+                          {alarmData.currency} {(Number(p.due) || 0).toLocaleString()}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {alarmData.pendingCount === 0 && (
+              <div className="rounded-lg border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-700 font-semibold text-center">
+                No pending bills — سب بل پے ہو چکے ہیں ✔
+              </div>
+            )}
+          </div>
+
+          <DialogFooter className="gap-2">
+            <Button
+              variant="outline"
+              onClick={() => {
+                setAlarmOpen(false);
+                if (settings?.enableLoadBill) {
+                  setView("loadbill");
+                  toast.success("→ Load & Bill Management");
+                } else {
+                  toast.info("Enable Load & Bill Management in Settings to see bills");
+                }
+              }}
+            >
+              View Bills
+            </Button>
+            <Button
+              className="bg-amber-600 hover:bg-amber-700 font-bold"
+              onClick={() => setAlarmOpen(false)}
+            >
+              Dismiss — ٹھیک ہے
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

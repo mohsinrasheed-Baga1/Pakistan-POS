@@ -1,6 +1,10 @@
 {
-"version": "2.10.158",
+"version": "2.10.159",
 "changelog": [
+"v2.10.159: DATA CRASH FIXED (session was expiring after 4 hours — now 90 days + auto-recovery)",
+"v2.10.159: POS — live Bank Accounts strip at top (JazzCash/Easypaisa/Bank balances + TOTAL + Bills Today)",
+"v2.10.159: POS — action buttons moved down next to the search bar",
+"v2.10.159: NEW Settings → Alarms & Reminders — daily bill-payment reminder times with sound",
 "v2.10.158: AUTO-OPEN BOX restored — when piece stock hits 0, sealed boxes open automatically again (v2.10.156 accidentally blocked it)",
 "v2.10.138: SimplePrintDialog now uses stickersPerRow from saved settings (was ignoring Triple/Double/Quad)",
 "v2.10.137: Sales API syntax error fix",

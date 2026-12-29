@@ -406,6 +406,12 @@ model Settings {
   // - "fixed": tax = fixedAmount when itemCount >= minItems (e.g., Rs 20 on 5+ items)
   posServiceTaxType       String  @default("percentage")
   posServiceTaxFixedAmount Float  @default(0)
+  // v2.10.159: Alarm settings — daily bill-payment reminder times.
+  //   alarmTimes is a JSON array of "HH:MM" strings (local time), e.g.
+  //   ["09:00", "14:30", "20:00"]. At each time the app shows a reminder
+  //   dialog (pending bills + sound) via the AppShell alarm engine.
+  alarmEnabled Boolean @default(false)
+  alarmTimes   String?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 }

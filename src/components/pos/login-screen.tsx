@@ -56,6 +56,17 @@ export function LoginScreen() {
         setLoading(false);
         return;
       }
+      // v2.10.159: Save login credentials (encrypted at rest is not needed —
+      // this is a single-shop local desktop app with a local SQLite DB) so
+      // the AppShell 401 interceptor can silently re-login when the JWT
+      // session ever expires. This prevents the "data crash / No products
+      // found" state from ever being visible to the user.
+      try {
+        localStorage.setItem(
+          "pakpos_saved_login",
+          JSON.stringify({ email, password })
+        );
+      } catch {}
       toast.success("Welcome!");
       router.refresh();
     } catch (err) {

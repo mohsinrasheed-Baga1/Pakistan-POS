@@ -90,6 +90,29 @@ export async function PUT(req: NextRequest) {
   if (body.posServiceTaxFixedAmount !== undefined) {
     data.posServiceTaxFixedAmount = Number(body.posServiceTaxFixedAmount) || 0;
   }
+  // v2.10.159: Alarm settings (daily bill-payment reminder times).
+  //   alarmTimes: JSON array of "HH:MM" strings, e.g. ["09:00","20:00"].
+  if (body.alarmEnabled !== undefined) {
+    data.alarmEnabled = body.alarmEnabled === true;
+  }
+  if (body.alarmTimes !== undefined) {
+    // Validate: must parse as an array of HH:MM strings
+    try {
+      const times =
+        typeof body.alarmTimes === "string"
+          ? JSON.parse(body.alarmTimes)
+          : body.alarmTimes;
+      const valid = Array.isArray(times)
+        ? times.every(
+            (t: any) =>
+              typeof t === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(t)
+          )
+        : false;
+      data.alarmTimes = valid ? JSON.stringify(times) : "[]";
+    } catch {
+      data.alarmTimes = "[]";
+    }
+  }
   const settings = await db.settings.upsert({
     where: { id: "shop" },
     update: data,

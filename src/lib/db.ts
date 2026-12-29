@@ -758,6 +758,9 @@ const COLUMN_ADDITIONS: Record<string, [string, string][]> = {
     // v2.10.86: POS Service Tax type + fixed amount (for "Rs X on N items" mode)
     ["posServiceTaxType", "TEXT NOT NULL DEFAULT 'percentage'"],
     ["posServiceTaxFixedAmount", "REAL NOT NULL DEFAULT 0"],
+    // v2.10.159: Alarm settings (daily bill-payment reminder times)
+    ["alarmEnabled", "BOOLEAN NOT NULL DEFAULT 0"],
+    ["alarmTimes", "TEXT"],
   ],
   // Load & Bill module — new columns added in v2.7.47
   MobileLoadTxn: [
