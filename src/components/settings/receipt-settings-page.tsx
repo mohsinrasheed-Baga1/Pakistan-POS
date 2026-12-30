@@ -266,8 +266,8 @@ export function ReceiptSettingsPage() {
                     onClick={() => setPosServiceTax(prev => ({ ...prev, type: "percentage" }))}
                     className={`flex flex-col items-center gap-0.5 py-2 px-2 rounded-lg border-2 transition-all ${
                       posServiceTax.type === "percentage"
-                        ? "border-amber-600 bg-white text-amber-700 shadow-sm"
-                        : "border-amber-200 bg-white/50 text-amber-600 hover:bg-white"
+                        ? "border-amber-600 bg-card text-amber-700 shadow-sm"
+                        : "border-amber-200 bg-card/50 text-amber-600 hover:bg-card"
                     }`}
                   >
                     <Percent className="w-4 h-4" />
@@ -279,8 +279,8 @@ export function ReceiptSettingsPage() {
                     onClick={() => setPosServiceTax(prev => ({ ...prev, type: "fixed" }))}
                     className={`flex flex-col items-center gap-0.5 py-2 px-2 rounded-lg border-2 transition-all ${
                       posServiceTax.type === "fixed"
-                        ? "border-blue-600 bg-white text-blue-700 shadow-sm"
-                        : "border-blue-200 bg-white/50 text-blue-600 hover:bg-white"
+                        ? "border-blue-600 bg-card text-blue-700 shadow-sm"
+                        : "border-blue-200 bg-card/50 text-blue-600 hover:bg-card"
                     }`}
                   >
                     <span className="text-base font-bold">Rs</span>

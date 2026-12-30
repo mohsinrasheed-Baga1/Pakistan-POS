@@ -77,7 +77,7 @@ function roleBadgeClass(role: Role): string {
       return "bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-950 dark:text-amber-200 dark:border-amber-800";
     case "CASHIER":
     default:
-      return "bg-zinc-100 text-zinc-700 border-zinc-300 dark:bg-zinc-800/60 dark:text-zinc-200 dark:border-zinc-700";
+      return "bg-muted text-muted-foreground border-border";
   }
 }
 
@@ -449,7 +449,7 @@ function StatCard({
     default: "text-foreground",
     emerald: "text-emerald-700 dark:text-emerald-300",
     amber: "text-amber-700 dark:text-amber-300",
-    zinc: "text-zinc-700 dark:text-zinc-300",
+    zinc: "text-muted-foreground",
   };
   return (
     <div className="rounded-xl border bg-card p-4 shadow-sm">

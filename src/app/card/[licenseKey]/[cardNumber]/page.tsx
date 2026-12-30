@@ -79,16 +79,16 @@ export default function CustomerCardPage() {
   const { card, shop, transactions } = data;
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-emerald-50 via-white to-blue-50">
+    <div className="min-h-screen bg-gradient-to-br from-emerald-50 via-background to-blue-50">
       <div className="max-w-md mx-auto p-4 space-y-4">
         {/* Shop Header */}
         <div className="text-center pt-6 pb-2">
           <div className="w-14 h-14 rounded-full bg-emerald-600 flex items-center justify-center mx-auto mb-2">
             <Store className="w-7 h-7 text-white" />
           </div>
-          <h1 className="text-xl font-bold text-gray-900">{shop.shopName}</h1>
+          <h1 className="text-xl font-bold text-foreground">{shop.shopName}</h1>
           {shop.shopAddress && (
-            <p className="text-xs text-gray-500">{shop.shopAddress}</p>
+            <p className="text-xs text-muted-foreground">{shop.shopAddress}</p>
           )}
         </div>
 
@@ -105,7 +105,7 @@ export default function CustomerCardPage() {
             </div>
 
             {/* Card Number */}
-            <div className="text-xs text-gray-500 font-mono">
+            <div className="text-xs text-muted-foreground font-mono">
               Card: {card.cardNumber}
             </div>
 
@@ -113,7 +113,7 @@ export default function CustomerCardPage() {
             <div className="bg-emerald-50 rounded-lg p-4 text-center border border-emerald-200">
               <div className="flex items-center justify-center gap-2 mb-1">
                 <Wallet className="w-5 h-5 text-emerald-600" />
-                <span className="text-xs text-gray-600 uppercase font-medium">Current Balance</span>
+                <span className="text-xs text-muted-foreground uppercase font-medium">Current Balance</span>
               </div>
               <div className={`text-3xl font-bold ${card.balance >= 0 ? "text-emerald-700" : "text-red-600"}`}>
                 Rs {Math.abs(card.balance).toLocaleString()}
@@ -125,7 +125,7 @@ export default function CustomerCardPage() {
 
             {/* Phone */}
             {card.customerPhone && (
-              <div className="flex items-center gap-2 text-sm text-gray-600">
+              <div className="flex items-center gap-2 text-sm text-muted-foreground">
                 <Phone className="w-3.5 h-3.5" />
                 <span>{card.customerPhone}</span>
               </div>
@@ -152,7 +152,7 @@ export default function CustomerCardPage() {
                           Invoice: {tx.invoice_no}
                         </div>
                       )}
-                      <div className="text-xs text-gray-400">
+                      <div className="text-xs text-muted-foreground/70">
                         {new Date(tx.created_at).toLocaleDateString()} {new Date(tx.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                       </div>
                     </div>
@@ -180,7 +180,7 @@ export default function CustomerCardPage() {
 
         {/* Footer */}
         <div className="text-center pb-6">
-          <p className="text-xs text-gray-400">
+          <p className="text-xs text-muted-foreground/70">
             Pakistan POS · Developed by Mohsin Rasheed Baga
           </p>
         </div>

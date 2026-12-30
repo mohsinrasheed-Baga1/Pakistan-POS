@@ -474,41 +474,41 @@ export function ReportsView() {
                 View breakdown — تفصیل
               </summary>
               <div className="mt-2 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 gap-2 text-xs">
-                <div className="bg-white rounded p-2 border border-emerald-200">
+                <div className="bg-card rounded p-2 border border-emerald-200">
                   <div className="text-emerald-700">Opening — صبح</div>
                   <div className="font-bold text-emerald-900">+{formatMoney((data as any)?.cashOnHand?.opening ?? 0, currency)}</div>
                 </div>
-                <div className="bg-white rounded p-2 border border-emerald-200">
+                <div className="bg-card rounded p-2 border border-emerald-200">
                   <div className="text-emerald-700">Cash Sales — کیریانہ سیلز</div>
                   <div className="font-bold text-emerald-900">+{formatMoney((data as any)?.cashOnHand?.cashSales ?? 0, currency)}</div>
                 </div>
                 {/* v2.10.117: Cash Deposits (customer card top-ups with cash) —
                     ADD BACK to breakdown. Customer physically handed cash to
                     shopkeeper to deposit on their card → cash IS in drawer. */}
-                <div className="bg-white rounded p-2 border border-emerald-200">
+                <div className="bg-card rounded p-2 border border-emerald-200">
                   <div className="text-emerald-700">Cash Deposits — کارڈ ٹاپ اپ</div>
                   <div className="font-bold text-emerald-900">+{formatMoney((data as any)?.cashOnHand?.cashDeposits ?? 0, currency)}</div>
                   <div className="text-[10px] text-muted-foreground">customer card top-ups</div>
                 </div>
-                <div className="bg-white rounded p-2 border border-amber-200">
+                <div className="bg-card rounded p-2 border border-amber-200">
                   <div className="text-amber-700">Bill Payments — بل وصولی</div>
                   <div className="font-bold text-amber-900">+{formatMoney((data as any)?.cashOnHand?.billPayments ?? 0, currency)}</div>
                   <div className="text-[10px] text-muted-foreground">electricity/gas/water</div>
                 </div>
-                <div className="bg-white rounded p-2 border border-rose-200">
+                <div className="bg-card rounded p-2 border border-rose-200">
                   <div className="text-rose-700">Cash Returns — واپسی</div>
                   <div className="font-bold text-rose-900">−{formatMoney((data as any)?.cashOnHand?.cashReturns ?? 0, currency)}</div>
                   <div className="text-[10px] text-muted-foreground">cash refunds only</div>
                 </div>
-                <div className="bg-white rounded p-2 border border-rose-200">
+                <div className="bg-card rounded p-2 border border-rose-200">
                   <div className="text-rose-700">Cash Purchases — پرچیز</div>
                   <div className="font-bold text-rose-900">−{formatMoney((data as any)?.cashOnHand?.cashPurchases ?? 0, currency)}</div>
                 </div>
-                <div className="bg-white rounded p-2 border border-emerald-200">
+                <div className="bg-card rounded p-2 border border-emerald-200">
                   <div className="text-emerald-700">Manual In</div>
                   <div className="font-bold text-emerald-900">+{formatMoney((data as any)?.cashOnHand?.manualCashIn ?? 0, currency)}</div>
                 </div>
-                <div className="bg-white rounded p-2 border border-rose-200">
+                <div className="bg-card rounded p-2 border border-rose-200">
                   <div className="text-rose-700">Manual Out</div>
                   <div className="font-bold text-rose-900">−{formatMoney((data as any)?.cashOnHand?.manualCashOut ?? 0, currency)}</div>
                 </div>
@@ -565,7 +565,7 @@ export function ReportsView() {
             سیل وہ ہے جو ہم نے سودا بیچ دیا ہے — کیش وہ ہے جو ہم نے پرانا سودا بیچے ہوئے پیسے واپس لیے ہیں
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="rounded-lg border border-emerald-200 bg-white p-3 flex items-center gap-3">
+            <div className="rounded-lg border border-emerald-200 bg-card p-3 flex items-center gap-3">
               <div className="rounded-full bg-emerald-100 p-2">
                 <Banknote className="w-5 h-5 text-emerald-700" />
               </div>
@@ -576,7 +576,7 @@ export function ReportsView() {
                 </div>
               </div>
             </div>
-            <div className="rounded-lg border border-blue-200 bg-white p-3 flex items-center gap-3">
+            <div className="rounded-lg border border-blue-200 bg-card p-3 flex items-center gap-3">
               <div className="rounded-full bg-blue-100 p-2">
                 <ShieldCheck className="w-5 h-5 text-blue-700" />
               </div>
@@ -594,7 +594,7 @@ export function ReportsView() {
               <summary className="cursor-pointer text-emerald-700 font-medium hover:underline">
                 View {((data as any)?.cashDeposits?.list ?? []).length} deposit(s) in this period
               </summary>
-              <div className="mt-2 overflow-x-auto rounded border border-emerald-200 bg-white">
+              <div className="mt-2 overflow-x-auto rounded border border-emerald-200 bg-card">
                 <table className="w-full text-left">
                   <thead className="bg-emerald-50 text-emerald-800">
                     <tr>
@@ -657,7 +657,7 @@ export function ReportsView() {
               <summary className="cursor-pointer text-blue-700 font-medium hover:underline">
                 View {((data as any)?.purchasesList ?? []).length} purchase(s) in this period
               </summary>
-              <div className="mt-2 overflow-x-auto rounded border border-blue-200 bg-white">
+              <div className="mt-2 overflow-x-auto rounded border border-blue-200 bg-card">
                 <table className="w-full text-left">
                   <thead className="bg-blue-50 text-blue-800">
                     <tr>
@@ -700,30 +700,30 @@ export function ReportsView() {
                   <div className="text-xs text-amber-700">Bills collected in this period (separate from Cash in Hand)</div>
                 </div>
               </div>
-              <Badge variant="outline" className="bg-white">
+              <Badge variant="outline" className="bg-card">
                 {(data as any)?.billPaymentTotals?.count ?? 0} bills
               </Badge>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              <div className="bg-white rounded-lg p-2 border border-blue-200 text-center">
+              <div className="bg-card rounded-lg p-2 border border-blue-200 text-center">
                 <div className="text-[10px] text-blue-700 font-medium">Bill Amount — بل کی رقم</div>
                 <div className="text-base font-bold text-blue-800">
                   {formatMoney((data as any)?.billPaymentTotals?.totalBillAmount ?? 0, currency)}
                 </div>
               </div>
-              <div className="bg-white rounded-lg p-2 border border-amber-200 text-center">
+              <div className="bg-card rounded-lg p-2 border border-amber-200 text-center">
                 <div className="text-[10px] text-amber-700 font-medium">Profit — منافع (charges)</div>
                 <div className="text-base font-bold text-amber-800">
                   {formatMoney((data as any)?.billPaymentTotals?.totalCharges ?? 0, currency)}
                 </div>
               </div>
-              <div className="bg-white rounded-lg p-2 border border-violet-200 text-center">
+              <div className="bg-card rounded-lg p-2 border border-violet-200 text-center">
                 <div className="text-[10px] text-violet-700 font-medium">Total Received — موصول</div>
                 <div className="text-base font-bold text-violet-800">
                   {formatMoney((data as any)?.billPaymentTotals?.totalReceived ?? 0, currency)}
                 </div>
               </div>
-              <div className="bg-white rounded-lg p-2 border border-rose-200 text-center">
+              <div className="bg-card rounded-lg p-2 border border-rose-200 text-center">
                 <div className="text-[10px] text-rose-700 font-medium">Due — بقایا</div>
                 <div className="text-base font-bold text-rose-800">
                   {formatMoney((data as any)?.billPaymentTotals?.totalDue ?? 0, currency)}

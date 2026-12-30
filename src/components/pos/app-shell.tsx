@@ -143,8 +143,12 @@ const NAV: { id: View; label: string; icon: any; minRole?: string; permission?: 
 export function AppShell({ user, settings }: AppShellProps) {
   const { view, setView, sidebarOpen, setSidebarOpen } = useAppStore();
   const router = useRouter();
-  const { theme, setTheme } = useTheme();
+  const { theme, resolvedTheme, setTheme } = useTheme();
   const [mounted, setMounted] = React.useState(false);
+  // v2.10.162: quick toggle cycles light <-> dark (midnight stays a
+  // Settings-only choice; toggling from midnight returns to light).
+  const isDarkMode = theme === "dark" || theme === "midnight" || (theme === "system" && resolvedTheme === "dark");
+  const toggleMode = () => setTheme(isDarkMode ? "light" : "dark");
   React.useEffect(() => {
     // v2.10.152: Ctrl+P = print current page
     //   User: "کسی بھی پیج کا پرنٹ بھی نکالا جا سکے کنٹرول بھی دبا کر"
@@ -567,10 +571,10 @@ export function AppShell({ user, settings }: AppShellProps) {
           <Button
             variant="ghost"
             size="icon"
-            onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+            onClick={toggleMode}
             aria-label="theme"
           >
-            {mounted && theme === "dark" ? (
+            {mounted && isDarkMode ? (
               <Sun className="w-5 h-5" />
             ) : (
               <Moon className="w-5 h-5" />
@@ -706,9 +710,9 @@ export function AppShell({ user, settings }: AppShellProps) {
                     variant="outline"
                     size="sm"
                     className="flex-1"
-                    onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+                    onClick={toggleMode}
                   >
-                    {mounted && theme === "dark" ? (
+                    {mounted && isDarkMode ? (
                       <>
                         <Sun className="w-4 h-4 mr-1" /> Light
                       </>

@@ -18,9 +18,9 @@ export default function LandingPage() {
   const waLink = `https://wa.me/${LICENSE_CONFIG.developer.whatsappNumber}?text=${encodeURIComponent("Assalam o Alaikum, mujhe Pakistan POS ke baray mein maloomat chahiye.")}`;
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-emerald-50 via-white to-blue-50 flex flex-col">
+    <div className="min-h-screen bg-gradient-to-br from-emerald-50 via-background to-blue-50 flex flex-col">
       {/* Header */}
-      <header className="border-b bg-white/80 backdrop-blur">
+      <header className="border-b bg-card/80 backdrop-blur">
         <div className="max-w-4xl mx-auto px-4 h-14 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <div className="w-8 h-8 rounded-md bg-emerald-600 flex items-center justify-center">
@@ -44,8 +44,8 @@ export default function LandingPage() {
             <div className="mx-auto w-20 h-20 rounded-full bg-emerald-600 flex items-center justify-center mb-4 shadow-lg">
               <ShieldCheck className="w-10 h-10 text-white" />
             </div>
-            <h1 className="text-3xl font-bold text-gray-900">Pakistan POS</h1>
-            <p className="text-sm text-gray-500 mt-2">Pakistan's #1 Point of Sale System</p>
+            <h1 className="text-3xl font-bold text-foreground">Pakistan POS</h1>
+            <p className="text-sm text-muted-foreground mt-2">Pakistan's #1 Point of Sale System</p>
           </div>
 
           {/* Two Cards */}
@@ -58,7 +58,7 @@ export default function LandingPage() {
                     <Store className="w-6 h-6 text-emerald-600" />
                   </div>
                   <h2 className="text-lg font-bold">Shopkeeper Login</h2>
-                  <p className="text-xs text-gray-500">
+                  <p className="text-xs text-muted-foreground">
                     Access your online dashboard. View sales, manage products, check reports.
                   </p>
                   <Button className="w-full bg-emerald-600 hover:bg-emerald-700">
@@ -75,7 +75,7 @@ export default function LandingPage() {
                   <CreditCard className="w-6 h-6 text-blue-600" />
                 </div>
                 <h2 className="text-lg font-bold">Customer Card</h2>
-                <p className="text-xs text-gray-500">
+                <p className="text-xs text-muted-foreground">
                   Scan your card's QR code to check your balance and transaction history.
                 </p>
                 <div className="bg-blue-50 rounded-lg p-3 text-xs text-blue-700">
@@ -87,7 +87,7 @@ export default function LandingPage() {
 
           {/* Footer */}
           <div className="text-center pt-4">
-            <p className="text-xs text-gray-400">
+            <p className="text-xs text-muted-foreground/70">
               Developed by Mohsin Rasheed Baga · +923000088482
             </p>
           </div>

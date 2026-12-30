@@ -100,6 +100,10 @@ import {
   DollarSign,
   BellRing,  // v2.10.159: Alarm settings section
   Plus,      // v2.10.159: add alarm time
+  Palette,   // v2.10.162: Theme & Appearance section
+  Sun,
+  Moon,
+  MoonStar,
 } from "lucide-react";
 import {
   Collapsible,
@@ -108,6 +112,9 @@ import {
 } from "@/components/ui/collapsible";
 import { BarcodeSettingsPage } from "@/components/settings/barcode-settings-page";
 import { ReceiptSettingsPage } from "@/components/settings/receipt-settings-page";
+// v2.10.162: theme system — display modes (next-themes) + brand palettes
+import { useTheme } from "next-themes";
+import { BRAND_THEMES, useBrandTheme } from "@/lib/brand-theme";
 import { LicenseSettingsCard } from "@/components/license/license-settings-card";
 import type { Settings } from "@/types";
 import { useAppStore } from "@/stores/use-pos-store";
@@ -337,6 +344,8 @@ export function SettingsView() {
           // v2.10.129: New POS Settings section — scan behavior + sticker layout
           { id: "pos", label: "POS Settings", icon: ScanBarcode, color: "emerald" },
           { id: "alarm", label: "Alarms & Reminders", icon: BellRing, color: "amber" },
+          // v2.10.162: Theme & Appearance — light/dark/midnight modes + 8 color themes
+          { id: "theme", label: "Theme & Appearance", icon: Palette, color: "violet" },
           { id: "license", label: "License Info", icon: ShieldCheck, color: "amber" },
         ].map((item) => {
           const Icon = item.icon;
@@ -382,6 +391,7 @@ export function SettingsView() {
       {/* v2.10.129: POS Settings — scan behavior + sticker layout */}
       {activeSection === "pos" && <POSSettingsCard settings={settings} />}
       {activeSection === "alarm" && <AlarmSettingsCard settings={settings} onSave={savePartial} />}
+      {activeSection === "theme" && <ThemeAppearanceCard />}
       {activeSection === "license" && <LicenseSettingsCard />}
     </div>
   );
@@ -3548,7 +3558,7 @@ function SoftwareUpdatesCard() {
                   A new version is ready to download and install.
                 </p>
                 {updateInfo.releaseNotes && (
-                  <div className="mt-3 p-2 rounded bg-white/60 dark:bg-black/20 text-xs whitespace-pre-line max-h-48 overflow-y-auto">
+                  <div className="mt-3 p-2 rounded bg-card/60 dark:bg-black/20 text-xs whitespace-pre-line max-h-48 overflow-y-auto">
                     {updateInfo.releaseNotes}
                   </div>
                 )}
@@ -4578,7 +4588,7 @@ function AlarmSettingsCard({
                           e.stopPropagation();
                           previewSound(s.id);
                         }}
-                        className="h-7 w-7 rounded-md border border-blue-300 bg-white text-blue-700 hover:bg-blue-100 flex items-center justify-center"
+                        className="h-7 w-7 rounded-md border border-blue-300 bg-card text-blue-700 hover:bg-blue-100 flex items-center justify-center"
                         title={`Play "${s.label}"`}
                       >
                         ▶
@@ -4773,6 +4783,151 @@ function POSSettingsCard({ settings }: { settings: any }) {
         >
           {saving ? "Saving..." : "Save POS Settings"}
         </Button>
+      </CardContent>
+    </Card>
+  );
+}
+
+// ============================================================
+// v2.10.162: Theme & Appearance card
+//   User request: "سافٹ وئر کے اندر ڈارک موڈ، لائٹ موڈ اور اس کے
+//   علاوہ بھی موڈ ایڈ کرنا ہے، اور تھیم بھی — سیٹنگ میں تھیم کا
+//   الگ اپشن، پوری سافٹ وئر کی تھیم بدل جائے"
+//   - Display MODE: Light / Dark / Midnight (OLED) / System
+//     (handled by next-themes — class on <html>)
+//   - Color THEME: 8 palettes (Emerald default, Teal, Cyan, Blue,
+//     Indigo, Violet, Rose, Amber) — handled by BrandThemeProvider
+//     (data-theme attribute). The whole software re-colors instantly.
+// ============================================================
+function ThemeAppearanceCard() {
+  const { theme, setTheme } = useTheme();
+  const { theme: brand, setTheme: setBrand } = useBrandTheme();
+  const [mounted, setMounted] = React.useState(false);
+  React.useEffect(() => setMounted(true), []);
+
+  const modes = [
+    { key: "light", name: "Light", urdu: "روشن", desc: "White background — daytime use", icon: Sun },
+    { key: "dark", name: "Dark", urdu: "تاریک", desc: "Dark grey — easy on the eyes", icon: Moon },
+    { key: "midnight", name: "Midnight", urdu: "آدھی رات", desc: "Pure black (OLED) — battery saving", icon: MoonStar },
+    { key: "system", name: "System", urdu: "سسٹم", desc: "Follow Windows setting", icon: Monitor },
+  ] as const;
+
+  const activeMode = mounted ? (theme || "light") : "light";
+
+  return (
+    <Card className="shadow-sm">
+      <CardHeader>
+        <CardTitle className="text-lg flex items-center gap-2">
+          <Palette className="w-5 h-5 text-violet-600" />
+          Theme & Appearance — تھیم
+        </CardTitle>
+        <CardDescription>
+          Change the look of the whole software. Applies instantly — پوری سافٹ وئر کا رنگ بدل جاتا ہے
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-6">
+        {/* ── 1. Display mode ─────────────────────────────────── */}
+        <div>
+          <h3 className="text-sm font-semibold mb-1">Display Mode — موڈ</h3>
+          <p className="text-xs text-muted-foreground mb-3">
+            Light, Dark, Midnight (pure black) or follow the Windows theme
+          </p>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            {modes.map((m) => {
+              const Icon = m.icon;
+              const active = activeMode === m.key;
+              return (
+                <button
+                  key={m.key}
+                  onClick={() => setTheme(m.key)}
+                  className={`flex flex-col items-center gap-1.5 p-3 rounded-xl border-2 transition-all ${
+                    active
+                      ? "border-violet-500 bg-violet-50 shadow-sm"
+                      : "border-border bg-card hover:border-violet-300"
+                  }`}
+                >
+                  <Icon className={`w-6 h-6 ${active ? "text-violet-600" : "text-muted-foreground"}`} />
+                  <span className="text-sm font-semibold">{m.name}</span>
+                  <span className="text-[11px] text-muted-foreground" dir="rtl">{m.urdu}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <Separator />
+
+        {/* ── 2. Color theme ──────────────────────────────────── */}
+        <div>
+          <h3 className="text-sm font-semibold mb-1">Color Theme — رنگ</h3>
+          <p className="text-xs text-muted-foreground mb-3">
+            Picks the main color of the whole software — buttons, menu, highlights
+          </p>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            {BRAND_THEMES.map((t) => {
+              const active = brand === t.key;
+              return (
+                <button
+                  key={t.key}
+                  onClick={() => setBrand(t.key)}
+                  className={`flex flex-col items-center gap-2 p-3 rounded-xl border-2 transition-all ${
+                    active
+                      ? "border-violet-500 shadow-sm scale-[1.02]"
+                      : "border-border bg-card hover:border-violet-300"
+                  }`}
+                >
+                  {/* 4-step swatch of this palette */}
+                  <div className="w-full h-8 rounded-md overflow-hidden flex shadow-inner">
+                    {t.swatch.map((hex, i) => (
+                      <div key={i} className="flex-1" style={{ backgroundColor: hex }} />
+                    ))}
+                  </div>
+                  <span className="text-sm font-semibold">{t.name}</span>
+                  <span className="text-[11px] text-muted-foreground" dir="rtl">{t.urdu}</span>
+                  {active && (
+                    <span className="text-[10px] font-bold text-violet-600">✓ Selected</span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <Separator />
+
+        {/* ── 3. Live preview strip ───────────────────────────── */}
+        <div>
+          <h3 className="text-sm font-semibold mb-3">Preview — جھلک</h3>
+          <div className="rounded-xl border bg-card p-4 space-y-3">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-emerald-600 flex items-center justify-center">
+                <Store className="w-5 h-5 text-white" />
+              </div>
+              <div className="flex-1">
+                <div className="font-bold text-sm">SELL (POS)</div>
+                <div className="text-xs text-muted-foreground">Menu button uses your theme color</div>
+              </div>
+              <button className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700">
+                New Sale
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-2 text-xs">
+              <span className="px-2 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">
+                Today: Rs 12,500
+              </span>
+              <span className="px-2 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+                Pending bills: 3
+              </span>
+              <span className="px-2 py-1 rounded-full bg-rose-50 text-rose-800 border border-rose-200">
+                Low stock: 5
+              </span>
+            </div>
+            <p className="text-[11px] text-muted-foreground">
+              Tip: Dark mode is easier on the eyes at night. Midnight saves power on OLED screens.
+              — رات کو ڈارک موڈ آنکھوں کے لیے بہتر ہے
+            </p>
+          </div>
+        </div>
       </CardContent>
     </Card>
   );

@@ -661,9 +661,9 @@ export function VendorsView({ userRole }: VendorsViewProps) {
                   <div className="text-xs text-red-600">Balance Due</div>
                   <div className="text-lg font-bold text-red-700">Rs {(detailVendor.balance || 0).toLocaleString()}</div>
                 </div>
-                <div className="p-3 rounded-lg bg-gray-50">
-                  <div className="text-xs text-gray-600">Products</div>
-                  <div className="text-lg font-bold text-gray-700">{detailVendor._count?.products ?? 0}</div>
+                <div className="p-3 rounded-lg bg-muted">
+                  <div className="text-xs text-muted-foreground">Products</div>
+                  <div className="text-lg font-bold text-foreground">{detailVendor._count?.products ?? 0}</div>
                 </div>
               </div>
 

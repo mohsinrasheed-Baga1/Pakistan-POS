@@ -111,7 +111,7 @@ export function ActivationScreen({ systemId, systemInfo, onLicenseActivated }: P
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-emerald-50/30 flex flex-col">
+    <div className="min-h-screen bg-gradient-to-br from-muted/40 via-background to-emerald-50/30 flex flex-col">
       {/* Header */}
       <header className="border-b bg-background/80 backdrop-blur">
         <div className="max-w-4xl mx-auto px-4 h-14 flex items-center justify-between">

@@ -266,7 +266,7 @@ export function GlobalCalculator({ open, onOpenChange }: GlobalCalculatorProps) 
             <CalculatorIcon className="w-4 h-4" />
             <span className="text-sm font-bold">Calculator</span>
           </div>
-          <span className="text-[10px] text-emerald-100">Ctrl+C / Esc</span>
+          <span className="text-[10px] text-white/80">Ctrl+C / Esc</span>
         </div>
 
         <div className="p-3 space-y-2 flex-1 min-h-0">

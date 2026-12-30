@@ -110,7 +110,7 @@ export function LockoutScreen({
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-red-50 via-white to-amber-50 flex flex-col">
+    <div className="min-h-screen bg-gradient-to-br from-red-50 via-background to-amber-50 flex flex-col">
       <main className="flex-1 flex items-center justify-center p-4">
         <div className="w-full max-w-md space-y-4">
           <div className="text-center space-y-3">

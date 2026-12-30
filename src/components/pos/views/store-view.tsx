@@ -107,10 +107,10 @@ const SUMMARY_ACCENT: Record<
     value: "text-rose-700 dark:text-rose-300",
   },
   slate: {
-    wrap: "border-slate-200/60 dark:border-slate-800/60",
-    iconBg: "bg-slate-100 dark:bg-slate-800/60",
-    iconColor: "text-slate-700 dark:text-slate-300",
-    value: "text-slate-800 dark:text-slate-100",
+    wrap: "border-border/60",
+    iconBg: "bg-muted",
+    iconColor: "text-muted-foreground",
+    value: "text-foreground",
   },
   blue: {
     wrap: "border-blue-200/60 dark:border-blue-900/40",
@@ -181,7 +181,7 @@ const TYPE_BADGE: Record<
   ADJUSTMENT: {
     label: "Adjustment",
     className:
-      "border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-800 dark:bg-slate-800/40 dark:text-slate-300",
+      "border-border bg-muted text-foreground",
   },
 };
 
@@ -1306,7 +1306,7 @@ export function StoreView() {
                   onChange={(e) => setPackSourceSearch(e.target.value)}
                   className="text-sm"
                 />
-                <div className="max-h-40 overflow-y-auto rounded-md border border-blue-200 bg-white">
+                <div className="max-h-40 overflow-y-auto rounded-md border border-blue-200 bg-card">
                   {storeProducts
                     .filter(p => {
                       const q = packSourceSearch.toLowerCase().trim();

@@ -752,7 +752,7 @@ export function ProductsView({ userRole }: ProductsViewProps) {
                 </p>
               )}
               {form.barcode && (
-                <div className="bg-white rounded p-2 flex justify-center">
+                <div className="bg-card rounded p-2 flex justify-center">
                   <BarcodeDisplay
                     value={form.barcode}
                     format="EAN13"
@@ -1802,7 +1802,7 @@ function ProductWizard({ open, onOpenChange, categories, onDone, editProduct }: 
                       onChange={(e) => setStoreProductSearch(e.target.value)}
                       className="text-sm"
                     />
-                    <div className="max-h-40 overflow-y-auto rounded-md border border-blue-200 bg-white">
+                    <div className="max-h-40 overflow-y-auto rounded-md border border-blue-200 bg-card">
                       {storeProducts
                         .filter(sp => {
                           const q = storeProductSearch.toLowerCase().trim();

@@ -91,10 +91,10 @@ const ACCENT_CLASSES: Record<
     value: "text-rose-700 dark:text-rose-300",
   },
   slate: {
-    wrap: "border-slate-200/60 dark:border-slate-800/60",
-    iconBg: "bg-slate-100 dark:bg-slate-800/60",
-    iconColor: "text-slate-700 dark:text-slate-300",
-    value: "text-slate-800 dark:text-slate-100",
+    wrap: "border-border/60",
+    iconBg: "bg-muted",
+    iconColor: "text-muted-foreground",
+    value: "text-foreground",
   },
 };
 
@@ -263,7 +263,7 @@ export function DashboardView() {
       case "SHOP_CARD":
         return "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900/50 dark:bg-amber-900/20 dark:text-amber-300";
       default:
-        return "border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-800 dark:bg-slate-800/40 dark:text-slate-300";
+        return "border-border bg-muted text-foreground";
     }
   };
 

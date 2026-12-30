@@ -1,6 +1,11 @@
 {
- "version": "2.10.161",
+ "version": "2.10.162",
  "changelog": [
+  "v2.10.162: NEW: Theme & Appearance — Settings me alag Theme ka option (پوری سافٹ وئر کا رنگ بدلیں)",
+  "v2.10.162: 4 DISPLAY MODES — Light (روشن), Dark (تاریک), Midnight (آدھی رات — pure black OLED), System (Windows ke sath)",
+  "v2.10.162: 8 COLOR THEMES — Emerald (سبز), Teal (فیروزی), Cyan (آسمانی), Blue (نیلا), Indigo (گہرا نیلا), Violet (بنفشی), Rose (گلابی), Amber (سنہری)",
+  "v2.10.162: Theme applies to the WHOLE software instantly — buttons, menu, tables, reports, POS sab kuch",
+  "v2.10.162: Aap ki choice save hoti hai — restart ke baad bhi wahi theme rahegi",
   "v2.10.161: BILLS TODAY FIXED — the POS top strip now shows today's bill payments (was stuck at Rs 0 for records made before v2.10.160)",
   "v2.10.161: CART CHECK now uses the ARROW KEYS — Ctrl+Up/Down selects items in the cart (arrows alone also move once selected), Enter marks ✓",
   "v2.10.161: 3 NEW SERIOUS ALARM SOUNDS — Machine Fault (خوفناک کلایکسن), Emergency EE-AA, Urgent Alert — pick one in Settings → Alarms & Reminders",

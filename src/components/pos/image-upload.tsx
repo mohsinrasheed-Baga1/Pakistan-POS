@@ -171,7 +171,7 @@ export function ImageUpload({ value, onChange, label = "Product Image" }: ImageU
       {/* Camera dialog */}
       {cameraOpen && (
         <div className="fixed inset-0 bg-black/80 z-50 flex flex-col items-center justify-center p-4">
-          <div className="bg-white rounded-lg p-4 max-w-md w-full">
+          <div className="bg-card rounded-lg p-4 max-w-md w-full">
             <h3 className="text-lg font-bold mb-3 text-center">Take Photo</h3>
             <video
               ref={cameraRef}

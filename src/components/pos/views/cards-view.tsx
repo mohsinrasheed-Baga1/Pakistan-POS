@@ -927,18 +927,18 @@ export function CardsView({ userRole }: CardsViewProps) {
 
                 {/* Summary breakdown */}
                 <div className="grid grid-cols-2 gap-2 text-xs">
-                  <div className="rounded border bg-white p-2">
+                  <div className="rounded border bg-card p-2">
                     <div className="text-muted-foreground">Total Purchases</div>
                     <div className="font-bold text-rose-700">{formatMoney(detailCard.totalPurchases, currency)}</div>
                   </div>
-                  <div className="rounded border bg-white p-2">
+                  <div className="rounded border bg-card p-2">
                     <div className="text-muted-foreground">Total Paid</div>
                     <div className="font-bold text-emerald-700">{formatMoney(detailCard.totalPaid, currency)}</div>
                   </div>
                 </div>
 
                 {/* Customer info compact card */}
-                <div className="rounded-lg border bg-white p-3 space-y-2 text-sm">
+                <div className="rounded-lg border bg-card p-3 space-y-2 text-sm">
                   <div className="flex items-center gap-2 pb-2 border-b">
                     <User className="w-4 h-4 text-emerald-600" />
                     <span className="font-bold">{detailCard.name}</span>
@@ -979,7 +979,7 @@ export function CardsView({ userRole }: CardsViewProps) {
 
                 {/* Last Transaction summary */}
                 {detailTransactions.length > 0 && (
-                  <div className="rounded-lg border bg-white p-2 text-xs space-y-1">
+                  <div className="rounded-lg border bg-card p-2 text-xs space-y-1">
                     <div className="text-muted-foreground font-medium">Last Transaction — آخری لین دین</div>
                     <div className="flex items-center justify-between">
                       <Badge variant="outline" className="text-[10px] py-0 h-5">
@@ -1357,8 +1357,8 @@ export function CardsView({ userRole }: CardsViewProps) {
                     onClick={() => setTxForm({ ...txForm, cashType: "CASH" })}
                     className={`flex flex-col items-center gap-1 py-3 px-2 rounded-lg border-2 transition-all ${
                       txForm.cashType === "CASH"
-                        ? "border-emerald-600 bg-white text-emerald-700 shadow-sm"
-                        : "border-emerald-200 bg-white/50 text-emerald-600 hover:bg-white"
+                        ? "border-emerald-600 bg-card text-emerald-700 shadow-sm"
+                        : "border-emerald-200 bg-card/50 text-emerald-600 hover:bg-card"
                     }`}
                   >
                     <Banknote className="w-5 h-5" />
@@ -1370,8 +1370,8 @@ export function CardsView({ userRole }: CardsViewProps) {
                     onClick={() => setTxForm({ ...txForm, cashType: "LEGITIMATE_CASH" })}
                     className={`flex flex-col items-center gap-1 py-3 px-2 rounded-lg border-2 transition-all ${
                       txForm.cashType === "LEGITIMATE_CASH"
-                        ? "border-blue-600 bg-white text-blue-700 shadow-sm"
-                        : "border-blue-200 bg-white/50 text-blue-600 hover:bg-white"
+                        ? "border-blue-600 bg-card text-blue-700 shadow-sm"
+                        : "border-blue-200 bg-card/50 text-blue-600 hover:bg-card"
                     }`}
                   >
                     <ShieldCheck className="w-5 h-5" />

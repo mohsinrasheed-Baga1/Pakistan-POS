@@ -2351,7 +2351,7 @@ export function PosView({ settings }: PosViewProps) {
                         toast.success(`Restored ${held.label}`);
                         setTimeout(() => searchRef.current?.focus(), 50);
                       }}
-                      className="px-2 py-1 rounded text-xs bg-white border border-blue-300 hover:bg-blue-100 flex items-center gap-1"
+                      className="px-2 py-1 rounded text-xs bg-card border border-blue-300 hover:bg-blue-100 flex items-center gap-1"
                     >
                       <Pause className="w-3 h-3 text-blue-600" />
                       {held.label} ({held.items.length})
@@ -2602,7 +2602,7 @@ export function PosView({ settings }: PosViewProps) {
                         </span>
                       </div>
                       {/* v2.10.75: Items in cart for this customer */}
-                      <div className="flex items-center justify-between text-xs bg-white/60 rounded px-2 py-1">
+                      <div className="flex items-center justify-between text-xs bg-card/60 rounded px-2 py-1">
                         <span className="text-muted-foreground">Items in cart:</span>
                         <span className="font-bold text-emerald-800">
                           {cart.items.length} {cart.items.length === 1 ? "product" : "products"}
@@ -3144,7 +3144,7 @@ export function PosView({ settings }: PosViewProps) {
                       v2.10.100: First result is auto-highlighted. User can
                       press Enter to select it, or use ↑↓ to navigate. */}
                   {cardSearch && cardSearchResults.length > 0 && (
-                    <div className="absolute z-50 mt-1 w-full max-h-40 overflow-y-auto rounded-lg border bg-white shadow-lg">
+                    <div className="absolute z-50 mt-1 w-full max-h-40 overflow-y-auto rounded-lg border bg-card shadow-lg">
                       {cardSearchResults.map((c: any, idx: number) => (
                         <button
                           key={c.id}
@@ -3255,7 +3255,7 @@ export function PosView({ settings }: PosViewProps) {
                     </div>
                     <div className="grid grid-cols-2 gap-1">
                       {breakdown.map((d) => (
-                        <div key={d.value} className="flex justify-between items-center text-[10px] bg-white rounded px-1.5 py-1 border border-blue-100">
+                        <div key={d.value} className="flex justify-between items-center text-[10px] bg-card rounded px-1.5 py-1 border border-blue-100">
                           <span className="text-muted-foreground">
                             {d.label}
                             <span className="text-[8px] ml-0.5">({d.type === "coin" ? "سکہ" : "نوٹ"})</span>
@@ -3760,7 +3760,7 @@ export function PosView({ settings }: PosViewProps) {
                   <div className={`rounded-lg border-2 p-3 text-center ${
                     change > 0 ? "border-emerald-500 bg-emerald-50"
                     : due > 0 ? "border-rose-500 bg-rose-50"
-                    : "border-slate-300 bg-slate-50"
+                    : "border-border bg-muted"
                   }`}>
                     <div className="text-xs text-muted-foreground mb-1">
                       {change > 0 ? "Change to give customer — گاہک کو واپس"
@@ -3770,7 +3770,7 @@ export function PosView({ settings }: PosViewProps) {
                     <div className={`text-3xl font-bold ${
                       change > 0 ? "text-emerald-700"
                       : due > 0 ? "text-rose-700"
-                      : "text-slate-700"
+                      : "text-foreground"
                     }`}>
                       {change > 0 ? "+" : due > 0 ? "−" : ""}
                       {formatMoney(change > 0 ? change : due, currency)}
@@ -4541,7 +4541,7 @@ function PendingLoadsWidget({ onAddToCart }: { onAddToCart: (load: any) => void 
           <button
             key={load.id}
             onClick={() => { setSelectedLoad(load); setOpen(true); }}
-            className="w-full text-left rounded border border-amber-200 bg-white p-2 hover:bg-amber-100 transition-colors"
+            className="w-full text-left rounded border border-amber-200 bg-card p-2 hover:bg-amber-100 transition-colors"
           >
             <div className="flex justify-between items-center">
               <div className="flex-1 min-w-0">
