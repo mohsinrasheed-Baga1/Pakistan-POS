@@ -129,6 +129,44 @@ export async function GET(req: NextRequest) {
     totalDue: billTxns.reduce((s, t) => s + (t.due || 0), 0),
   };
 
+  // ─── v2.10.163: WALLET (JazzCash/Easypaisa/Bank) SEND & RECEIVE ───────
+  //   User: "وائلٹ کی ٹرانزیکشن رسیو اور سینڈ علیحدہ علیحدہ دکھانا چاہیے"
+  //   Previously wallet totals lived ONLY inside LoadBill Management — the
+  //   Main Report showed nothing, so store sales + wallet movement looked
+  //   like one mixed blob. Now the Main Report shows them separately:
+  //   totalSent (money sent out through wallets), totalReceived (money
+  //   received), serviceCharges (our commission — PROFIT).
+  const walletTxns = await db.walletTxn.findMany({
+    where: { createdAt: { gte: start, lte: end } },
+    select: { type: true, amount: true, serviceCharge: true },
+  });
+  const walletSummary = {
+    totalSent: walletTxns.filter((t) => t.type === "SEND").reduce((s, t) => s + (t.amount || 0), 0),
+    totalReceived: walletTxns.filter((t) => t.type === "RECEIVE").reduce((s, t) => s + (t.amount || 0), 0),
+    serviceCharges: walletTxns.reduce((s, t) => s + (t.serviceCharge || 0), 0),
+    sendCount: walletTxns.filter((t) => t.type === "SEND").length,
+    receiveCount: walletTxns.filter((t) => t.type === "RECEIVE").length,
+  };
+
+  // ─── v2.10.163: MOBILE LOAD summary ───────────────────────────────────
+  //   User: "اج لوڈ کتنی رقم کا ہوا" — total load sold today (face value),
+  //   the profit on it, and how much load stock was purchased.
+  const loadSalesTxns = await db.mobileLoadTxn.findMany({
+    where: { type: "SALE", createdAt: { gte: start, lte: end } },
+    select: { amount: true, profit: true },
+  });
+  const loadPurchaseTxns = await db.mobileLoadTxn.findMany({
+    where: { type: "PURCHASE", createdAt: { gte: start, lte: end } },
+    select: { amount: true },
+  });
+  const loadSummary = {
+    salesAmount: loadSalesTxns.reduce((s, t) => s + (t.amount || 0), 0),
+    salesProfit: loadSalesTxns.reduce((s, t) => s + (t.profit || 0), 0),
+    salesCount: loadSalesTxns.length,
+    purchaseAmount: loadPurchaseTxns.reduce((s, t) => s + (t.amount || 0), 0),
+    purchaseCount: loadPurchaseTxns.length,
+  };
+
   // v2.10.109: netRevenue = totalRevenue (returns are already excluded
   // from totalRevenue because we filter to status="COMPLETED" only).
   // Kept as a separate field for backward compat with reports-view.tsx.
@@ -143,12 +181,32 @@ export async function GET(req: NextRequest) {
   // v2.10.160: totalProfit now ADDS billPaymentTotals.totalCharges — the
   // service charges collected on bill payments ARE kept by the shop as
   // income, so they belong in the evening's total profit.
-  const totalProfit =
+  // v2.10.163: totalProfit now includes ALL FOUR income sources
+  // (user: "پرافٹ علیحدہ علیحدہ بھی چیک کیا جا سکتا ہے اور اکٹھا ایک
+  // جگہ پر بھی"):
+  //   1. Store sales profit  (revenue - cost - discounts - extraCharges)
+  //   2. Bill payment service charges
+  //   3. Wallet service charges
+  //   4. Mobile load profit
+  // Each source is ALSO shown separately in profitBreakdown so the user
+  // can check them one by one.
+  const storeSalesProfit =
     totalRevenue -
     totalCost -
     sales.reduce((s, x) => s + x.discount, 0) -
-    totalExtraCharges +
-    billPaymentTotals.totalCharges;
+    totalExtraCharges;
+  const profitBreakdown = {
+    storeSales: storeSalesProfit,
+    billCharges: billPaymentTotals.totalCharges,
+    walletCharges: walletSummary.serviceCharges,
+    loadSales: loadSummary.salesProfit,
+    total:
+      storeSalesProfit +
+      billPaymentTotals.totalCharges +
+      walletSummary.serviceCharges +
+      loadSummary.salesProfit,
+  };
+  const totalProfit = profitBreakdown.total;
   const totalTax = sales.reduce((s, x) => s + x.taxTotal, 0);
 
   // top products
@@ -431,12 +489,19 @@ export async function GET(req: NextRequest) {
     netRevenue,        // v2.10.108: revenue - returns
     totalReturnsAmount, // v2.10.108: total refund amount (subtract from revenue)
     totalCost,
-    totalProfit,       // v2.10.160: now includes bill-payment service charges
+    totalProfit,       // v2.10.163: all 4 income sources (see profitBreakdown)
     totalExtraCharges, // v2.10.153: pass-through charges, separate from profit
     // v2.10.160: bill-payment service charges included in totalProfit, so
     //   the evening total shows the shop's REAL income (sales profit +
     //   bill commission). Displayed as its own line in Reports.
     billChargesProfit: billPaymentTotals.totalCharges,
+    // v2.10.163: Wallet send/receive summary (user asked to see these in
+    //   the Main Report, separate from store sales)
+    walletSummary,
+    // v2.10.163: Mobile load summary (today's load amount + profit)
+    loadSummary,
+    // v2.10.163: Profit broken down by source + combined total
+    profitBreakdown,
     totalTax,
     topProducts,
     hourly,

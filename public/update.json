@@ -1,6 +1,10 @@
 {
- "version": "2.10.162",
+ "version": "2.10.163",
  "changelog": [
+  "v2.10.163: REPORTS: Wallet SEND & RECEIVE اب الگ الگ دکھتے ہیں — آج تمام بینک سے کتنے پیسے سینڈ ہوئے، کتنے ریسیو ہوئے (والٹ سیکشن)",
+  "v2.10.163: REPORTS: آج کا لوڈ ٹوٹل — کتنی رقم کا لوڈ ہوا + لوڈ کا منافع + لوڈ پرچیز",
+  "v2.10.163: REPORTS: Total Profit Breakdown — سٹور سیلز، بل کمیشن، والٹ کمیشن، لوڈ منافع سب الگ الگ + سب کا کل ایک جگہ",
+  "v2.10.163: POS: بینک اکاؤنٹس اب دو لائنوں میں — زیادہ بینک ہونے پر رائیٹ سائیڈ سکرول نہیں، سب ایک جگہ نظر آتے ہیں",
   "v2.10.162: NEW: Theme & Appearance — Settings me alag Theme ka option (پوری سافٹ وئر کا رنگ بدلیں)",
   "v2.10.162: 4 DISPLAY MODES — Light (روشن), Dark (تاریک), Midnight (آدھی رات — pure black OLED), System (Windows ke sath)",
   "v2.10.162: 8 COLOR THEMES — Emerald (سبز), Teal (فیروزی), Cyan (آسمانی), Blue (نیلا), Indigo (گہرا نیلا), Violet (بنفشی), Rose (گلابی), Amber (سنہری)",

@@ -144,48 +144,68 @@ function BankAccountsStrip({ settings }: PosViewProps) {
       : "border-blue-300 bg-blue-50 text-blue-700";
 
   return (
-    <div className="flex items-center gap-2 overflow-x-auto pb-1 -mx-1 px-1">
-      <div className="flex items-center gap-1.5 text-xs font-bold text-muted-foreground whitespace-nowrap pr-1">
-        <Building2 className="w-4 h-4 text-blue-600" />
-        Accounts
-      </div>
-      {accounts.map((a) => (
-        <div
-          key={a.id}
-          className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 whitespace-nowrap shadow-sm ${providerStyle(
-            a.provider
-          )}`}
-          title={`${a.name}${a.accountNumber ? " — " + a.accountNumber : ""}${
-            a.phoneNumber ? " — " + a.phoneNumber : ""
-          }`}
-        >
-          {a.provider === "BANK" ? (
-            <Landmark className="w-4 h-4 flex-shrink-0" />
-          ) : (
-            <Smartphone className="w-4 h-4 flex-shrink-0" />
-          )}
-          <span className="text-xs font-semibold max-w-[140px] truncate">{a.name}</span>
-          <span className="text-sm font-black tabular-nums">
-            {formatMoney(Number(a.balance) || 0, currency)}
+    // v2.10.163: TWO-ROW layout (user: "POS پیج کے ٹاپ پر تمام بینک ایک لائن
+    //   میں ہیں، زیادہ بینک ہونے سے لائن رائیٹ سائیڈ سکرول کر گئی ہے —
+    //   دو لائنوں میں ڈیوائڈ ہو جائے تاکہ سب کچھ ایک جگہ نظر آئے").
+    //   Row 1: all bank/wallet chips (flex-wrap — with MANY banks they
+    //          simply flow onto more lines, everything stays visible).
+    //   Row 2: TOTAL + Bills Today summary chips.
+    //   No horizontal scrolling — nothing is hidden off-screen anymore.
+    <div className="rounded-xl border bg-muted/40 p-2 space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-1.5 text-xs font-bold text-muted-foreground whitespace-nowrap pr-1">
+          <Building2 className="w-4 h-4 text-blue-600" />
+          Accounts
+        </div>
+        {accounts.map((a) => (
+          <div
+            key={a.id}
+            className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 whitespace-nowrap shadow-sm ${providerStyle(
+              a.provider
+            )}`}
+            title={`${a.name}${a.accountNumber ? " — " + a.accountNumber : ""}${
+              a.phoneNumber ? " — " + a.phoneNumber : ""
+            }`}
+          >
+            {a.provider === "BANK" ? (
+              <Landmark className="w-4 h-4 flex-shrink-0" />
+            ) : (
+              <Smartphone className="w-4 h-4 flex-shrink-0" />
+            )}
+            <span className="text-xs font-semibold max-w-[140px] truncate">{a.name}</span>
+            <span className="text-sm font-black tabular-nums">
+              {formatMoney(Number(a.balance) || 0, currency)}
+            </span>
+          </div>
+        ))}
+        {accounts.length === 0 && loaded && (
+          <span className="text-xs text-muted-foreground whitespace-nowrap">
+            No bank/wallet accounts — add them in Load &amp; Bill Management
           </span>
-        </div>
-      ))}
-      {accounts.length === 0 && loaded && (
-        <span className="text-xs text-muted-foreground whitespace-nowrap">
-          No bank/wallet accounts — add them in Load &amp; Bill Management
-        </span>
-      )}
-      {accounts.length > 0 && (
-        <div className="flex items-center gap-2 rounded-lg border-2 border-blue-600 bg-blue-600 text-white px-3 py-1.5 whitespace-nowrap shadow-sm flex-shrink-0">
-          <span className="text-xs font-semibold">TOTAL</span>
-          <span className="text-sm font-black tabular-nums">{formatMoney(total, currency)}</span>
-        </div>
-      )}
-      <div className="flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 text-amber-800 px-3 py-1.5 whitespace-nowrap shadow-sm flex-shrink-0">
-        <FileText className="w-4 h-4 flex-shrink-0" />
-        <span className="text-xs font-semibold">Bills Today</span>
-        <span className="text-sm font-black tabular-nums">{formatMoney(billsToday, currency)}</span>
+        )}
       </div>
+      {accounts.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-2 rounded-lg border-2 border-blue-600 bg-blue-600 text-white px-3 py-1.5 whitespace-nowrap shadow-sm">
+            <span className="text-xs font-semibold">TOTAL</span>
+            <span className="text-sm font-black tabular-nums">{formatMoney(total, currency)}</span>
+          </div>
+          <div className="flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 text-amber-800 px-3 py-1.5 whitespace-nowrap shadow-sm">
+            <FileText className="w-4 h-4 flex-shrink-0" />
+            <span className="text-xs font-semibold">Bills Today</span>
+            <span className="text-sm font-black tabular-nums">{formatMoney(billsToday, currency)}</span>
+          </div>
+        </div>
+      )}
+      {accounts.length === 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 text-amber-800 px-3 py-1.5 whitespace-nowrap shadow-sm">
+            <FileText className="w-4 h-4 flex-shrink-0" />
+            <span className="text-xs font-semibold">Bills Today</span>
+            <span className="text-sm font-black tabular-nums">{formatMoney(billsToday, currency)}</span>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

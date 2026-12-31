@@ -22,6 +22,10 @@ import {
   Banknote,
   ShieldCheck,
   FileText,  // v2.10.121: Fix — was missing, caused Reports page crash
+  Smartphone, // v2.10.163: Wallet & Load section
+  Send,
+  ArrowDownToLine,
+  Zap,
 } from "lucide-react";
 import { format } from "date-fns";
 import {
@@ -380,22 +384,12 @@ export function ReportsView() {
               accent="bg-teal-600"
               accentSoft="bg-teal-50 text-teal-700"
               subtitle={
-                // v2.10.160: Bill payment service charges are now INCLUDED
-                //   in totalProfit — show it so the user can see why.
-                (data as any)?.billChargesProfit > 0
-                  ? `Includes ${formatMoney((data as any).billChargesProfit ?? 0, currency)} bill-payment charges` +
-                    ((data?.totalRevenue ?? 0) > 0
-                      ? ` · Margin: ${(
-                          ((data?.totalProfit ?? 0) / (data?.totalRevenue ?? 1)) *
-                          100
-                        ).toFixed(1)}%`
-                      : "")
-                  : (data?.totalRevenue ?? 0) > 0
-                  ? `Margin: ${(
-                      ((data?.totalProfit ?? 0) / (data?.totalRevenue ?? 1)) *
-                      100
-                    ).toFixed(1)}% — click to see per-product breakdown`
-                  : "click to see per-product breakdown"
+                // v2.10.163: totalProfit now includes ALL 4 income sources
+                //   (store sales + bill charges + wallet charges + load
+                //   profit) — show each part so the user can see why.
+                ((data as any)?.profitBreakdown
+                  ? `Store ${formatMoney((data as any).profitBreakdown.storeSales ?? 0, currency)} · Bills ${formatMoney((data as any).profitBreakdown.billCharges ?? 0, currency)} · Wallet ${formatMoney((data as any).profitBreakdown.walletCharges ?? 0, currency)} · Load ${formatMoney((data as any).profitBreakdown.loadSales ?? 0, currency)}`
+                  : "click to see per-product breakdown")
               }
             />
             </div>
@@ -732,6 +726,170 @@ export function ReportsView() {
             </div>
           </div>
         )}
+
+        {/* ═══ v2.10.163: WALLET & LOAD SUMMARY — والٹ اور لوڈ ═════════════
+            User: "وائلٹ کی ٹرانزیکشن رسیو اور سینڈ علیحدہ علیحدہ دکھانا
+            چاہیے ... اج ٹوٹل تمام بینک کے کتنے پیسے سینڈ ہوئے کتنے ریسیو
+            ہوئے ... اج لوڈ کتنی رقم کا ہوا"
+            Wallet (JazzCash/Easypaisa/Bank) money movement + mobile load —
+            all shown SEPARATELY from store sales so nothing looks mixed. */}
+        <div className="rounded-lg border-2 border-blue-300 bg-blue-50/50 p-4 space-y-3">
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <div className="flex items-center gap-2">
+              <Smartphone className="w-5 h-5 text-blue-700" />
+              <div>
+                <h3 className="font-bold text-blue-900">
+                  Wallet & Load Transactions — والٹ اور لوڈ
+                </h3>
+                <div className="text-xs text-blue-700">
+                  آج تمام بینک/والٹ سے کتنے پیسے سینڈ اور ریسیو ہوئے + لوڈ کتنا ہوا — سٹور سیلز سے الگ
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Wallet row: Sent / Received / Charges */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <div className="bg-card rounded-lg p-3 border border-rose-200 flex items-center gap-3">
+              <div className="rounded-full bg-rose-100 p-2">
+                <Send className="w-5 h-5 text-rose-700" />
+              </div>
+              <div className="flex-1">
+                <div className="text-xs text-muted-foreground">Wallet SENT — سینڈ ہوئے</div>
+                <div className="text-lg font-bold text-rose-800">
+                  {formatMoney((data as any)?.walletSummary?.totalSent ?? 0, currency)}
+                </div>
+                <div className="text-[10px] text-muted-foreground">
+                  {(data as any)?.walletSummary?.sendCount ?? 0} transactions
+                </div>
+              </div>
+            </div>
+            <div className="bg-card rounded-lg p-3 border border-emerald-200 flex items-center gap-3">
+              <div className="rounded-full bg-emerald-100 p-2">
+                <ArrowDownToLine className="w-5 h-5 text-emerald-700" />
+              </div>
+              <div className="flex-1">
+                <div className="text-xs text-muted-foreground">Wallet RECEIVED — موصول</div>
+                <div className="text-lg font-bold text-emerald-800">
+                  {formatMoney((data as any)?.walletSummary?.totalReceived ?? 0, currency)}
+                </div>
+                <div className="text-[10px] text-muted-foreground">
+                  {(data as any)?.walletSummary?.receiveCount ?? 0} transactions
+                </div>
+              </div>
+            </div>
+            <div className="bg-card rounded-lg p-3 border border-amber-200 flex items-center gap-3">
+              <div className="rounded-full bg-amber-100 p-2">
+                <Banknote className="w-5 h-5 text-amber-700" />
+              </div>
+              <div className="flex-1">
+                <div className="text-xs text-muted-foreground">Wallet Charges — کمیشن (منافع)</div>
+                <div className="text-lg font-bold text-amber-800">
+                  {formatMoney((data as any)?.walletSummary?.serviceCharges ?? 0, currency)}
+                </div>
+                <div className="text-[10px] text-muted-foreground">our commission income</div>
+              </div>
+            </div>
+          </div>
+
+          {/* Mobile load row: sold / profit / purchased */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <div className="bg-card rounded-lg p-3 border border-violet-200 flex items-center gap-3">
+              <div className="rounded-full bg-violet-100 p-2">
+                <Zap className="w-5 h-5 text-violet-700" />
+              </div>
+              <div className="flex-1">
+                <div className="text-xs text-muted-foreground">Load Sold — لوڈ ہوا</div>
+                <div className="text-lg font-bold text-violet-800">
+                  {formatMoney((data as any)?.loadSummary?.salesAmount ?? 0, currency)}
+                </div>
+                <div className="text-[10px] text-muted-foreground">
+                  {(data as any)?.loadSummary?.salesCount ?? 0} loads
+                </div>
+              </div>
+            </div>
+            <div className="bg-card rounded-lg p-3 border border-amber-200 flex items-center gap-3">
+              <div className="rounded-full bg-amber-100 p-2">
+                <TrendingUp className="w-5 h-5 text-amber-700" />
+              </div>
+              <div className="flex-1">
+                <div className="text-xs text-muted-foreground">Load Profit — لوڈ منافع</div>
+                <div className="text-lg font-bold text-amber-800">
+                  {formatMoney((data as any)?.loadSummary?.salesProfit ?? 0, currency)}
+                </div>
+              </div>
+            </div>
+            <div className="bg-card rounded-lg p-3 border border-blue-200 flex items-center gap-3">
+              <div className="rounded-full bg-blue-100 p-2">
+                <Package className="w-5 h-5 text-blue-700" />
+              </div>
+              <div className="flex-1">
+                <div className="text-xs text-muted-foreground">Load Purchased — لوڈ پرچیز</div>
+                <div className="text-lg font-bold text-blue-800">
+                  {formatMoney((data as any)?.loadSummary?.purchaseAmount ?? 0, currency)}
+                </div>
+                <div className="text-[10px] text-muted-foreground">
+                  {(data as any)?.loadSummary?.purchaseCount ?? 0} purchases
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* ═══ v2.10.163: TOTAL PROFIT BREAKDOWN — منافع کی تفصیل ══════════
+            User: "پرافٹ علیحدہ علیحدہ بھی چیک کیا جا سکتا ہے اور اکٹھا
+            ایک جگہ پر بھی" — each income source separately + combined. */}
+        <div className="rounded-lg border-2 border-teal-400 bg-gradient-to-br from-teal-50 to-emerald-50 p-4 space-y-3">
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <div className="flex items-center gap-2">
+              <TrendingUp className="w-6 h-6 text-teal-700" />
+              <div>
+                <h3 className="font-bold text-teal-900">
+                  Total Profit Breakdown — کل منافع کی تفصیل
+                </h3>
+                <div className="text-xs text-teal-700">
+                  ہر چیز کا منافع الگ الگ + سب کا کل — سٹور، بل، والٹ، لوڈ
+                </div>
+              </div>
+            </div>
+            <div className="text-right">
+              <div className="text-xs text-teal-700 font-medium">COMBINED — کل منافع</div>
+              <div className="text-3xl font-bold text-teal-800">
+                {formatMoney((data as any)?.profitBreakdown?.total ?? 0, currency)}
+              </div>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+            <div className="bg-card rounded-lg p-2 border border-emerald-200 text-center">
+              <div className="text-[10px] text-emerald-700 font-medium">Store Sales — سٹور سیلز</div>
+              <div className="text-base font-bold text-emerald-800">
+                {formatMoney((data as any)?.profitBreakdown?.storeSales ?? 0, currency)}
+              </div>
+              <div className="text-[10px] text-muted-foreground">سودے کا منافع</div>
+            </div>
+            <div className="bg-card rounded-lg p-2 border border-amber-200 text-center">
+              <div className="text-[10px] text-amber-700 font-medium">Bill Charges — بل کمیشن</div>
+              <div className="text-base font-bold text-amber-800">
+                {formatMoney((data as any)?.profitBreakdown?.billCharges ?? 0, currency)}
+              </div>
+              <div className="text-[10px] text-muted-foreground">بل وصولی کا چارج</div>
+            </div>
+            <div className="bg-card rounded-lg p-2 border border-rose-200 text-center">
+              <div className="text-[10px] text-rose-700 font-medium">Wallet Charges — والٹ کمیشن</div>
+              <div className="text-base font-bold text-rose-800">
+                {formatMoney((data as any)?.profitBreakdown?.walletCharges ?? 0, currency)}
+              </div>
+              <div className="text-[10px] text-muted-foreground">ٹرانزیکشن چارج</div>
+            </div>
+            <div className="bg-card rounded-lg p-2 border border-violet-200 text-center">
+              <div className="text-[10px] text-violet-700 font-medium">Load Profit — لوڈ</div>
+              <div className="text-base font-bold text-violet-800">
+                {formatMoney((data as any)?.profitBreakdown?.loadSales ?? 0, currency)}
+              </div>
+              <div className="text-[10px] text-muted-foreground">لوڈ کا منافع</div>
+            </div>
+          </div>
+        </div>
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <MiniStat
