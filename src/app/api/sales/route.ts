@@ -191,7 +191,10 @@ async function processSale(userId: string, body: any, items: any[]) {
   // v2.10.18: Merge duplicate items (same productId) before processing
   // This prevents receipt from showing the same product multiple times
   // v2.10.67: Also carry costPrice (for LoadBill principal/charges separation)
-  const mergedItems: { productId: string; quantity: number; price: number; costPrice: number; walletTxnType?: string | null }[] = [];
+  // v2.10.164: Also carry walletCash (physical cash with the customer for
+  //   wallet txns — SEND: cash customer handed over, RECEIVE: cash we give
+  //   back to the customer). Drives the Cash-in-Hand calculation in Reports.
+  const mergedItems: { productId: string; quantity: number; price: number; costPrice: number; walletTxnType?: string | null; walletCash?: number | null }[] = [];
   for (const it of items) {
     const existing = mergedItems.find((m) => m.productId === it.productId);
     if (existing) {
@@ -203,6 +206,10 @@ async function processSale(userId: string, body: any, items: any[]) {
         price: Number(it.price),
         costPrice: Number(it.costPrice) || 0,
         walletTxnType: (it as any).walletTxnType || null, // v2.10.68
+        // v2.10.164: null-safe — Number(null) is 0, so check != null first
+        walletCash: (it as any).walletCash != null && Number.isFinite(Number((it as any).walletCash))
+          ? Number((it as any).walletCash)
+          : null,
       });
     }
   }
@@ -698,6 +705,14 @@ async function processSale(userId: string, body: any, items: any[]) {
     }
 
     // ─── WALLET ACCOUNT: RECEIVE adds to balance, SEND subtracts ────────────
+    // v2.10.164: CASH-FLOW CORRECTNESS (user: "ان چیزوں کو 100 پرسنٹ
+    //   پرفیکٹ کر کے کمپلیٹ کرو"):
+    //   RECEIVE → account balance += principal (the balance that arrived);
+    //             cashAmount = cash handed to the customer → drawer DOWN;
+    //             PROFIT = principal − cashAmount (بیلنس اور کیش کا فرق).
+    //   SEND    → account balance −= principal; cashAmount = principal +
+    //             charges (cash the customer handed over) → drawer UP;
+    //             PROFIT = charges.
     if (product.inventorySource === "WALLET_ACCOUNT" && product.linkedStoreProductId) {
       try {
         const account = await db.walletAccount.findUnique({
@@ -711,16 +726,37 @@ async function processSale(userId: string, body: any, items: any[]) {
           // v2.10.68: Check walletTxnType — RECEIVE adds, SEND subtracts
           const isReceive = mi.walletTxnType === "RECEIVE";
 
+          // v2.10.164: resolve the physical cash movement + real profit.
+          let cashAmount: number;
+          let walletProfit: number; // the shop's REAL commission on this txn
+          if (isReceive) {
+            // Cash given to the customer. Fallback for old clients that
+            // don't send walletCash: principal − charges (shop keeps fee).
+            const cashToCustomer =
+              mi.walletCash != null && mi.walletCash >= 0
+                ? mi.walletCash
+                : Math.max(0, principalAmount - chargesAmount);
+            cashAmount = cashToCustomer;
+            walletProfit = principalAmount - cashToCustomer;
+          } else {
+            // Cash the customer handed over: principal + charges
+            cashAmount =
+              mi.walletCash != null && mi.walletCash >= 0
+                ? mi.walletCash
+                : totalAmount;
+            walletProfit = chargesAmount;
+          }
+
           let newBalance: number;
           let updateData: any;
 
           if (isReceive) {
-            // RECEIVE: balance INCREASES by principal (charges are profit, not added to balance)
+            // RECEIVE: balance INCREASES by principal only
             newBalance = account.balance + principalAmount;
             updateData = {
               balance: newBalance,
               totalReceived: { increment: principalAmount },
-              totalCharges: { increment: chargesAmount },
+              totalCharges: { increment: walletProfit },
             };
           } else {
             // SEND: balance DECREASES by principal (charges are profit, not deducted)
@@ -736,7 +772,7 @@ async function processSale(userId: string, body: any, items: any[]) {
             updateData = {
               balance: newBalance,
               totalSent: { increment: principalAmount },
-              totalCharges: { increment: chargesAmount },
+              totalCharges: { increment: walletProfit },
             };
           }
 
@@ -750,7 +786,11 @@ async function processSale(userId: string, body: any, items: any[]) {
               provider: account.provider,
               type: isReceive ? "RECEIVE" : "SEND",
               amount: principalAmount,
-              serviceCharge: chargesAmount,
+              // v2.10.164: serviceCharge now stores the REAL profit.
+              //   RECEIVE → principal − cash given to customer
+              //   SEND    → charges
+              serviceCharge: walletProfit,
+              cashAmount, // v2.10.164: physical cash movement (drives Cash in Hand)
               due: 0,
               customerName: body.customerName || null,
               customerPhone: body.customerPhone || null,
@@ -761,7 +801,7 @@ async function processSale(userId: string, body: any, items: any[]) {
             where: { id: product.id },
             data: { stock: Math.max(0, Math.floor(newBalance)) },
           });
-          console.log(`[sales] Wallet ${account.name} ${isReceive ? "RECEIVE" : "SEND"}: balance ${account.balance}→${newBalance} (principal ${principalAmount}), profit ${chargesAmount}`);
+          console.log(`[sales] Wallet ${account.name} ${isReceive ? "RECEIVE" : "SEND"}: balance ${account.balance}→${newBalance} (principal ${principalAmount}), cash ${isReceive ? "OUT" : "IN"} ${cashAmount}, profit ${walletProfit}`);
         }
       } catch (e: any) {
         console.error("[sales] Wallet balance deduction error:", e?.message);

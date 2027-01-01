@@ -296,6 +296,11 @@ export function PosView({ settings }: PosViewProps) {
   const [walletAmount, setWalletAmount] = React.useState("");
   const [walletCharges, setWalletCharges] = React.useState("");
   const [walletTxnType, setWalletTxnType] = React.useState<"SEND" | "RECEIVE">("RECEIVE");
+  // v2.10.164: RECEIVE → cash handed to the customer (کیش کسٹمر کو دینا ہے).
+  //   walletCashTouched=false → field auto-follows (amount − charges);
+  //   once the user edits it manually it stays as typed.
+  const [walletCash, setWalletCash] = React.useState("");
+  const [walletCashTouched, setWalletCashTouched] = React.useState(false);
 
   const searchRef = React.useRef<HTMLInputElement>(null);
   const productGridRef = React.useRef<HTMLDivElement>(null);
@@ -501,9 +506,20 @@ export function PosView({ settings }: PosViewProps) {
       return;
     }
     if (invSource === "WALLET_ACCOUNT") {
+      // v2.10.164: one wallet transaction per account per sale — the cart
+      //   merges same-product items by quantity, so a 2nd txn on the same
+      //   account would corrupt the principal/charges math.
+      if (cart.items.some((i) => i.product.id === product.id)) {
+        toast.error(
+          `${product.name} is already in the cart with a pending transaction. Complete this sale first, then start another.`
+        );
+        return;
+      }
       setWalletDialogProduct(product);
       setWalletAmount("");
       setWalletCharges("");
+      setWalletCash("");
+      setWalletCashTouched(false);
       setWalletDialogOpen(true);
       return;
     }
@@ -726,6 +742,15 @@ export function PosView({ settings }: PosViewProps) {
   // v2.10.50: Confirm load amount + charges → add to cart as virtual product
   function confirmLoadAdd() {
     if (!loadDialogProduct) return;
+    // v2.10.164: one load transaction per company per sale (same merge issue
+    //   as wallet accounts — the cart would merge by quantity and corrupt
+    //   the principal/charges math of the first entry).
+    if (cart.items.some((i) => i.product.id === loadDialogProduct.id)) {
+      toast.error(
+        `${loadDialogProduct.name} is already in the cart with a pending load. Complete this sale first, then start another.`
+      );
+      return;
+    }
     const amt = parseFloat(loadAmount) || 0;
     const charges = parseFloat(loadCharges) || 0;
     if (amt <= 0) {
@@ -761,6 +786,16 @@ export function PosView({ settings }: PosViewProps) {
   }
 
   // v2.10.50: Confirm wallet transaction → add to cart as virtual product
+  // v2.10.164: CASH-FLOW CORRECTNESS —
+  //   User: "جب ہم بیلنس ریسیو کریں تو ہمارے پاس سے کیش کم ہونے چاہیے اور
+  //   جب ہم بیلنس سینڈ کریں تو ہمارے پاس کیش ریسیو ہونا چاہیے ... بیلنس
+  //   اور کیش کے درمیان جو فرق ہوگا وہ ہمارا پرافٹ ہوگا"
+  //   RECEIVE → we RECEIVE balance in the wallet account and HAND CASH to the
+  //             customer: drawer goes DOWN by `cashToCustomer`, account
+  //             balance goes UP by `amount`, PROFIT = amount − cashToCustomer.
+  //   SEND    → the customer HANDS US CASH (amount + charges), the account
+  //             balance goes DOWN by `amount`: drawer goes UP by
+  //             amount + charges, PROFIT = charges.
   function confirmWalletAdd() {
     if (!walletDialogProduct) return;
     const amt = parseFloat(walletAmount) || 0;
@@ -776,22 +811,48 @@ export function PosView({ settings }: PosViewProps) {
       return;
     }
 
+    // v2.10.164: resolve the physical cash movement for this transaction.
+    //   SEND    → cash IN  = amount + charges (what the customer hands over)
+    //   RECEIVE → cash OUT = "Cash to Customer" field. If the user hasn't
+    //             typed it manually, it follows amount − charges (the shop
+    //             keeps its fee and hands the rest to the customer).
+    let cashMovement: number;
+    if (walletTxnType === "SEND") {
+      cashMovement = total;
+    } else {
+      const autoCash = Math.max(0, amt - charges);
+      const typed = parseFloat(walletCash);
+      cashMovement = walletCashTouched && !isNaN(typed) ? typed : autoCash;
+      if (cashMovement < 0) {
+        toast.error("Cash to customer cannot be negative");
+        return;
+      }
+    }
+
     // v2.10.64: Add as virtual product with TOTAL as price, but store
     // principal + charges separately for correct balance/profit tracking
     cart.addItem({
       ...walletDialogProduct,
-      salePrice: total, // Total = what customer pays/receives
+      salePrice: total, // Total = balance amount + charges
       costPrice: amt,   // Principal = amount only
       _walletPrincipal: amt,
       _walletCharges: charges,
       _walletTxnType: walletTxnType,
+      // v2.10.164: physical cash with the customer (drives Cash in Hand)
+      _walletCash: cashMovement,
     } as Product, 1);
-    toast.success(`${walletDialogProduct.name} ${walletTxnType}: Rs ${total} added to cart`);
+    toast.success(
+      walletTxnType === "RECEIVE"
+        ? `${walletDialogProduct.name} RECEIVE: balance +${formatMoney(amt, currency)} · give cash ${formatMoney(cashMovement, currency)} to customer`
+        : `${walletDialogProduct.name} SEND: balance −${formatMoney(amt, currency)} · receive cash ${formatMoney(cashMovement, currency)} from customer`
+    );
 
     setWalletDialogOpen(false);
     setWalletDialogProduct(null);
     setWalletAmount("");
     setWalletCharges("");
+    setWalletCash("");
+    setWalletCashTouched(false);
     setQ("");
     setHighlightedIndex(-1);
     setTimeout(() => searchRef.current?.focus(), 50);
@@ -1829,6 +1890,9 @@ export function PosView({ settings }: PosViewProps) {
             : i.product.salePrice,
           costPrice: (i.product as any).costPrice || 0,
           walletTxnType: (i.product as any)._walletTxnType || null,
+          // v2.10.164: physical cash movement for this wallet txn
+          //   (SEND: cash customer hands over · RECEIVE: cash we give back)
+          walletCash: (i.product as any)._walletCash ?? null,
         })),
         discount: cart.discount,
         // v2.10.110: Extra charges — manually-added service fees that get
@@ -2947,7 +3011,7 @@ export function PosView({ settings }: PosViewProps) {
               <Button
                 variant={walletTxnType === "RECEIVE" ? "default" : "outline"}
                 className={`h-12 ${walletTxnType === "RECEIVE" ? "bg-emerald-600 hover:bg-emerald-700" : "border-emerald-300 text-emerald-700"}`}
-                onClick={() => setWalletTxnType("RECEIVE")}
+                onClick={() => { setWalletTxnType("RECEIVE"); setWalletCashTouched(false); setWalletCash(""); }}
               >
                 ↓ RECEIVE
               </Button>
@@ -2961,7 +3025,9 @@ export function PosView({ settings }: PosViewProps) {
             </div>
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1">
-                <div className="text-sm font-medium">Amount *</div>
+                <div className="text-sm font-medium">
+                  {walletTxnType === "RECEIVE" ? "Balance Received * — بیلنس ریسیو" : "Amount to Send * — بیلنس سینڈ"}
+                </div>
                 <Input
                   type="number"
                   min="0"
@@ -2979,7 +3045,7 @@ export function PosView({ settings }: PosViewProps) {
                 />
               </div>
               <div className="space-y-1">
-                <div className="text-sm font-medium">Extra Charges</div>
+                <div className="text-sm font-medium">Extra Charges — ایکسٹرا</div>
                 <Input
                   type="number"
                   min="0"
@@ -2996,24 +3062,86 @@ export function PosView({ settings }: PosViewProps) {
                 />
               </div>
             </div>
-            <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3">
-              <div className="flex justify-between items-center">
-                <span className="text-sm text-emerald-700">Total ({walletTxnType}):</span>
-                <span className="text-xl font-bold text-emerald-700">
-                  {formatMoney((parseFloat(walletAmount) || 0) + (parseFloat(walletCharges) || 0), currency)}
-                </span>
-              </div>
-              <div className="text-xs text-emerald-600 mt-1">
-                {walletTxnType === "RECEIVE"
-                  ? `Balance after: ${formatMoney((walletDialogProduct?.stock || 0) + (parseFloat(walletAmount) || 0) + (parseFloat(walletCharges) || 0), currency)}`
-                  : `Balance after: ${formatMoney((walletDialogProduct?.stock || 0) - (parseFloat(walletAmount) || 0) - (parseFloat(walletCharges) || 0), currency)}`
-                }
-              </div>
-              {walletTxnType === "SEND" && (parseFloat(walletAmount) || 0) > (walletDialogProduct?.stock || 0) && (
-                <div className="text-xs text-rose-600 font-medium mt-1">
-                  ⚠ Insufficient balance! Only {formatMoney(walletDialogProduct?.stock || 0, currency)} available
+            {/* v2.10.164: RECEIVE → ask how much CASH to hand to the customer.
+                User: "ایک چیز ایکسٹرا ایڈ کرنی ہے کہ کیش کتنا کسٹمر کو دینا
+                ہے یہ بھی وہ پوچھے ہم سے ... بیلنس اور کیش کے درمیان جو فرق
+                ہوگا وہ ہمارا پرافٹ ہوگا"
+                Auto-fills with amount − charges until the user edits it. */}
+            {walletTxnType === "RECEIVE" && (
+              <div className="space-y-1">
+                <div className="text-sm font-bold text-amber-700">
+                  Cash to Customer * — کیش کتنا دینا ہے
                 </div>
-              )}
+                <Input
+                  type="number"
+                  min="0"
+                  value={
+                    walletCashTouched
+                      ? walletCash
+                      : String(Math.max(0, (parseFloat(walletAmount) || 0) - (parseFloat(walletCharges) || 0)))
+                  }
+                  onChange={(e) => { setWalletCash(e.target.value); setWalletCashTouched(true); }}
+                  placeholder="e.g. 4950"
+                  className="h-12 text-xl text-center font-mono border-amber-400 focus-visible:ring-amber-400"
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      confirmWalletAdd();
+                    }
+                  }}
+                />
+                <div className="text-[10px] text-muted-foreground text-center">
+                  یہ کیش کسٹمر کو دیں گے — کیش ان ہینڈ سے کم ہوگا
+                </div>
+              </div>
+            )}
+            <div className={`rounded-lg border p-3 ${walletTxnType === "RECEIVE" ? "border-amber-300 bg-amber-50" : "border-emerald-200 bg-emerald-50"}`}>
+              {(() => {
+                const amt = parseFloat(walletAmount) || 0;
+                const charges = parseFloat(walletCharges) || 0;
+                if (walletTxnType === "SEND") {
+                  return (
+                    <>
+                      <div className="flex justify-between items-center">
+                        <span className="text-sm text-emerald-700">Customer Pays — کیش لیں:</span>
+                        <span className="text-xl font-bold text-emerald-700">
+                          {formatMoney(amt + charges, currency)}
+                        </span>
+                      </div>
+                      <div className="text-xs text-emerald-600 mt-1">
+                        Balance after: {formatMoney((walletDialogProduct?.stock || 0) - amt, currency)} · Profit: {formatMoney(charges, currency)}
+                      </div>
+                      {amt > (walletDialogProduct?.stock || 0) && (
+                        <div className="text-xs text-rose-600 font-medium mt-1">
+                          ⚠ Insufficient balance! Only {formatMoney(walletDialogProduct?.stock || 0, currency)} available
+                        </div>
+                      )}
+                    </>
+                  );
+                }
+                const autoCash = Math.max(0, amt - charges);
+                const typed = parseFloat(walletCash);
+                const cashOut = walletCashTouched && !isNaN(typed) ? typed : autoCash;
+                const profit = amt - cashOut;
+                return (
+                  <>
+                    <div className="flex justify-between items-center">
+                      <span className="text-sm text-amber-800">Cash OUT of drawer — کیش جائے گا:</span>
+                      <span className="text-xl font-bold text-amber-800">
+                        {formatMoney(cashOut, currency)}
+                      </span>
+                    </div>
+                    <div className="text-xs text-amber-700 mt-1">
+                      Balance after: {formatMoney((walletDialogProduct?.stock || 0) + amt, currency)} · Profit: {formatMoney(profit, currency)}
+                    </div>
+                    {profit < 0 && (
+                      <div className="text-xs text-rose-600 font-bold mt-1">
+                        ⚠ Loss! Cash to customer is more than balance received
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
             </div>
           </div>
           <DialogFooter>
@@ -3054,6 +3182,50 @@ export function PosView({ settings }: PosViewProps) {
                 </div>
               )}
             </div>
+
+            {/* v2.10.164: WALLET CASH SUMMARY — when the cart has wallet
+                transactions, show the REAL cash movement so the cashier
+                knows exactly what to hand over / take from the customer.
+                User: "بیلنس ریسیو کتنا کیا ہے اور پیسے کتنے دینے ہیں
+                کسٹمر کو ... کیش ہمارے کیش ان ہینڈ سے کم ہوگا" */}
+            {(() => {
+              const walletCartItems = cart.items.filter(
+                (i) => (i.product as any)._walletTxnType
+              );
+              if (walletCartItems.length === 0) return null;
+              return (
+                <div className="rounded-lg border-2 border-amber-300 bg-amber-50 p-3 space-y-1.5">
+                  <div className="text-xs font-bold text-amber-800 flex items-center gap-1">
+                    <CreditCard className="w-3.5 h-3.5" /> Wallet Transaction in this sale — والٹ ٹرانزیکشن
+                  </div>
+                  {walletCartItems.map((i) => {
+                    const p = i.product as any;
+                    const isReceive = p._walletTxnType === "RECEIVE";
+                    const cash = Number(p._walletCash) || 0;
+                    const principal = Number(p._walletPrincipal) || 0;
+                    const profit = isReceive
+                      ? principal - cash
+                      : Number(p._walletCharges) || 0;
+                    return (
+                      <div key={i.product.id} className="text-xs bg-card rounded border border-amber-200 px-2 py-1.5 flex items-center justify-between gap-2">
+                        <span className="font-medium truncate">{i.product.name}</span>
+                        <span className={isReceive ? "text-rose-700 font-bold" : "text-emerald-700 font-bold"}>
+                          {isReceive
+                            ? `RECEIVE ${formatMoney(principal, currency)} → کسٹمر کو کیش دیں: ${formatMoney(cash, currency)}`
+                            : `SEND ${formatMoney(principal, currency)} ← کسٹمر سے کیش لیں: ${formatMoney(cash, currency)}`}
+                        </span>
+                        <span className="text-amber-700 font-medium whitespace-nowrap">
+                          ({profit >= 0 ? "منافع" : "نقصان"} {formatMoney(Math.abs(profit), currency)})
+                        </span>
+                      </div>
+                    );
+                  })}
+                  <div className="text-[10px] text-amber-700">
+                    کیش ان ہینڈ: RECEIVE پر کم ہوگا، SEND پر بڑھے گا — رپورٹ میں درست دکھے گا
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* v2.10.97: TRULY SINGLE INPUT — user wants ONE field where they
                 can EITHER type a card name (to link card) OR type amount (to

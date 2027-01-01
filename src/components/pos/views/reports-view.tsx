@@ -353,7 +353,12 @@ export function ReportsView() {
         </div>
       )}
 
-      {/* KPI Cards */}
+      {/* ═══ KPI Row 1 — v2.10.164: TODAY REPORT SPLIT (top of Reports) ═══
+          User: "کریانہ کی سیل یہیں پر اوپر ٹو ڈے رپورٹ کے اندر علیحدہ دکھائے
+          سینڈ منی علیحدہ دکھا دے ریسیو منی علیحدہ دکھا دے ... ٹوٹل سیل بھی
+          دکھایا دے اس میں مسئلہ نہیں ہے"
+          → Total Sales (everything) · Kiryana Sales (store only) ·
+            Send Money (all banks sent) · Receive Money (all banks received) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {isLoading ? (
           Array.from({ length: 4 }).map((_, i) => (
@@ -362,7 +367,7 @@ export function ReportsView() {
         ) : (
           <>
             <KpiCard
-              title="Total Sales"
+              title="Total Sales — کل سیل"
               value={formatMoney(data?.totalRevenue ?? 0, currency)}
               icon={<Wallet className="w-5 h-5" />}
               accent="bg-emerald-600"
@@ -373,6 +378,45 @@ export function ReportsView() {
                   : `Cost: ${formatMoney(data?.totalCost ?? 0, currency)}`
               }
             />
+            {/* v2.10.164: کریانہ سیل — store-only sales (wallet & load split out) */}
+            <KpiCard
+              title="Kiryana Sales — کریانہ"
+              value={formatMoney((data as any)?.kiryanaSales?.revenue ?? 0, currency)}
+              icon={<ShoppingBag className="w-5 h-5" />}
+              accent="bg-emerald-700"
+              accentSoft="bg-emerald-50 text-emerald-700"
+              subtitle={`Store items only — cost ${formatMoney((data as any)?.kiryanaSales?.cost ?? 0, currency)} (wallet/load الگ)`}
+            />
+            {/* v2.10.164: Send Money — آج تمام بینک/والٹ سے سینڈ */}
+            <KpiCard
+              title="Send Money — سینڈ"
+              value={formatMoney((data as any)?.walletSummary?.totalSent ?? 0, currency)}
+              icon={<Send className="w-5 h-5" />}
+              accent="bg-rose-600"
+              accentSoft="bg-rose-50 text-rose-700"
+              subtitle={`${(data as any)?.walletSummary?.sendCount ?? 0} transactions · cash in ${formatMoney((data as any)?.walletSummary?.cashIn ?? 0, currency)}`}
+            />
+            {/* v2.10.164: Receive Money — آج تمام بینک/والٹ پر ریسیو */}
+            <KpiCard
+              title="Receive Money — ریسیو"
+              value={formatMoney((data as any)?.walletSummary?.totalReceived ?? 0, currency)}
+              icon={<ArrowDownToLine className="w-5 h-5" />}
+              accent="bg-teal-600"
+              accentSoft="bg-teal-50 text-teal-700"
+              subtitle={`${(data as any)?.walletSummary?.receiveCount ?? 0} transactions · cash out ${formatMoney((data as any)?.walletSummary?.cashOut ?? 0, currency)}`}
+            />
+          </>
+        )}
+      </div>
+
+      {/* KPI Row 2 — profit & counts */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {isLoading ? (
+          Array.from({ length: 4 }).map((_, i) => (
+            <Skeleton key={i} className="h-32 w-full rounded-xl" />
+          ))
+        ) : (
+          <>
             {/* v2.10.126: Make Profit KpiCard clickable — wrap in a div
                 with onClick so the entire card opens the detail dialog.
                 User: "ڈیٹیل نہیں نکل رہی کلک کرنے پر" */}
@@ -458,6 +502,8 @@ export function ReportsView() {
             (data as any).cashOnHand.cashSales > 0 ||
             (data as any).cashOnHand.cashDeposits > 0 ||
             (data as any).cashOnHand.billPayments > 0 ||
+            (data as any).cashOnHand.walletCashIn > 0 ||
+            (data as any).cashOnHand.walletCashOut > 0 ||
             (data as any).cashOnHand.cashReturns > 0 ||
             (data as any).cashOnHand.cashPurchases > 0 ||
             (data as any).cashOnHand.manualCashIn > 0 ||
@@ -474,7 +520,20 @@ export function ReportsView() {
                 </div>
                 <div className="bg-card rounded p-2 border border-emerald-200">
                   <div className="text-emerald-700">Cash Sales — کیریانہ سیلز</div>
-                  <div className="font-bold text-emerald-900">+{formatMoney((data as any)?.cashOnHand?.cashSales ?? 0, currency)}</div>
+                  <div className="font-bold text-emerald-900">+{formatMoney((data as any)?.cashOnHand?.storeCashSales ?? ((data as any)?.cashOnHand?.cashSales ?? 0), currency)}</div>
+                  <div className="text-[10px] text-muted-foreground">store items paid in cash (wallet الگ)</div>
+                </div>
+                {/* v2.10.164: Wallet cash movement — SEND brings cash IN,
+                    RECEIVE takes cash OUT of the drawer. */}
+                <div className="bg-card rounded p-2 border border-emerald-200">
+                  <div className="text-emerald-700">Wallet Cash IN — سینڈ پر ملا</div>
+                  <div className="font-bold text-emerald-900">+{formatMoney((data as any)?.cashOnHand?.walletCashIn ?? 0, currency)}</div>
+                  <div className="text-[10px] text-muted-foreground">customers paid for SEND</div>
+                </div>
+                <div className="bg-card rounded p-2 border border-rose-200">
+                  <div className="text-rose-700">Wallet Cash OUT — ریسیو پر دیا</div>
+                  <div className="font-bold text-rose-900">−{formatMoney((data as any)?.cashOnHand?.walletCashOut ?? 0, currency)}</div>
+                  <div className="text-[10px] text-muted-foreground">cash handed to customers</div>
                 </div>
                 {/* v2.10.117: Cash Deposits (customer card top-ups with cash) —
                     ADD BACK to breakdown. Customer physically handed cash to
@@ -788,6 +847,36 @@ export function ReportsView() {
                   {formatMoney((data as any)?.walletSummary?.serviceCharges ?? 0, currency)}
                 </div>
                 <div className="text-[10px] text-muted-foreground">our commission income</div>
+              </div>
+            </div>
+          </div>
+
+          {/* ═══ v2.10.164: WALLET CASH MOVEMENT — اصل کیش کا حساب ═══
+              User: "جب ہم بیلنس ریسیو کریں تو ہمارے پاس سے کیش کم ہونے چاہیے
+              اور جب ہم بیلنس سینڈ کریں تو ہمارے پاس کیش ریسیو ہونا چاہیے"
+              SEND → cash IN from customers · RECEIVE → cash OUT to customers */}
+          <div className="rounded-lg border border-blue-200 bg-blue-50/40 p-2">
+            <div className="text-[10px] font-bold text-blue-800 mb-1.5">
+              Cash Movement — کیش کا حساب (کیش ان ہینڈ پر اثر)
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              <div className="bg-card rounded p-2 border border-emerald-200 text-center">
+                <div className="text-[10px] text-emerald-700 font-medium">Cash IN — سینڈ پر آیا (+)</div>
+                <div className="text-sm font-bold text-emerald-800">
+                  +{formatMoney((data as any)?.walletSummary?.cashIn ?? 0, currency)}
+                </div>
+              </div>
+              <div className="bg-card rounded p-2 border border-rose-200 text-center">
+                <div className="text-[10px] text-rose-700 font-medium">Cash OUT — ریسیو پر گیا (−)</div>
+                <div className="text-sm font-bold text-rose-800">
+                  −{formatMoney((data as any)?.walletSummary?.cashOut ?? 0, currency)}
+                </div>
+              </div>
+              <div className="bg-card rounded p-2 border border-blue-300 text-center">
+                <div className="text-[10px] text-blue-700 font-medium">Net — خالص</div>
+                <div className={`text-sm font-bold ${((data as any)?.walletSummary?.netCash ?? 0) >= 0 ? "text-emerald-800" : "text-rose-800"}`}>
+                  {formatMoney((data as any)?.walletSummary?.netCash ?? 0, currency)}
+                </div>
               </div>
             </div>
           </div>

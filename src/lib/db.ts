@@ -483,6 +483,7 @@ CREATE TABLE IF NOT EXISTS WalletTxn (
   type TEXT NOT NULL,
   amount REAL NOT NULL,
   serviceCharge REAL NOT NULL DEFAULT 0,
+  cashAmount REAL NOT NULL DEFAULT 0,
   due REAL NOT NULL DEFAULT 0,
   customerName TEXT,
   customerPhone TEXT,
@@ -775,6 +776,9 @@ const COLUMN_ADDITIONS: Record<string, [string, string][]> = {
   WalletTxn: [
     ["accountId", "TEXT"],
     ["due", "REAL NOT NULL DEFAULT 0"],
+    // v2.10.164: physical cash movement with the customer
+    //   (SEND: cash customer handed over · RECEIVE: cash given to customer)
+    ["cashAmount", "REAL NOT NULL DEFAULT 0"],
   ],
   // SimStock: link each SIM to a MobileLoadCompany so that selling the SIM
   // automatically deducts its cost from the linked company's balance.

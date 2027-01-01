@@ -73,7 +73,11 @@ export async function GET(req: NextRequest) {
   //       display (cash drawer DOES subtract returns because refund was cash)
   const sales = await db.sale.findMany({
     where: { createdAt: { gte: start, lte: end }, status: "COMPLETED" },
-    include: { items: true },
+    // v2.10.164: include each item's product inventorySource so we can
+    //   split KIRYANA (store) sales from WALLET_ACCOUNT / LOAD_COMPANY
+    //   pseudo-product sales. User: "کریانہ کی سیل ... سینڈ منی علیحدہ ...
+    //   ریسیو منی علیحدہ"
+    include: { items: { include: { product: { select: { inventorySource: true } } } } },
   });
 
   // v2.10.108: Fetch all SaleReturns in the date range (regardless of which
@@ -105,6 +109,38 @@ export async function GET(req: NextRequest) {
   const totalRevenue = sales.reduce((s, x) => s + x.total, 0);
   // v2.10.153: Extra charges total — pass-through charges, NOT profit.
   const totalExtraCharges = sales.reduce((s, x) => s + (x.extraCharges || 0), 0);
+
+  // ─── v2.10.164: KIRYANA vs WALLET vs LOAD split ──────────────────────
+  //   Wallet (JazzCash/Easypaisa/Bank) and mobile-load transactions are
+  //   SOLD in POS as pseudo-products, so sale revenue/cost mixes them with
+  //   real kiryana sales. Classify every sale item by its product's
+  //   inventorySource so each kind can be shown SEPARATELY and the store
+  //   profit stops double-counting wallet/load commission.
+  let walletItemsRevenue = 0; // wallet txns priced into sales (principal+charges)
+  let walletItemsCost = 0;    // their principal (costPrice)
+  let loadItemsRevenue = 0;   // mobile-load pseudo-product sales
+  let loadItemsCost = 0;
+  let cashSalesWalletPortion = 0; // wallet items inside CASH sales (wrongly
+                                  // counted as cash income before v2.10.164)
+  for (const s of sales) {
+    for (const it of s.items) {
+      const invSrc = (it as any).product?.inventorySource || "SHOP";
+      if (invSrc === "WALLET_ACCOUNT") {
+        walletItemsRevenue += it.lineTotal;
+        walletItemsCost += it.costPrice * it.quantity;
+        if (s.paymentMethod === "CASH") cashSalesWalletPortion += it.lineTotal;
+      } else if (invSrc === "LOAD_COMPANY") {
+        loadItemsRevenue += it.lineTotal;
+        loadItemsCost += it.costPrice * it.quantity;
+      }
+    }
+  }
+  // کریانہ سیل = سٹور کی اصل سیل (والٹ/لوڈ کے علاوہ)
+  const kiryanaSales = {
+    revenue: totalRevenue - walletItemsRevenue - loadItemsRevenue,
+    cost: 0, // filled after totalCost is computed below
+    profit: 0, // filled after storeSalesProfit is computed below
+  };
 
   // ─── v2.10.160: BILL PAYMENT SERVICE CHARGES (our commission income) ──
   //   User: "بل پیمنٹ کے اندر جو ایکسٹرا چارجز ہم لیتے ہیں وہ مین رپورٹ
@@ -138,14 +174,42 @@ export async function GET(req: NextRequest) {
   //   received), serviceCharges (our commission — PROFIT).
   const walletTxns = await db.walletTxn.findMany({
     where: { createdAt: { gte: start, lte: end } },
-    select: { type: true, amount: true, serviceCharge: true },
+    select: { type: true, amount: true, serviceCharge: true, cashAmount: true, note: true },
   });
+  // ─── v2.10.164: PHYSICAL CASH MOVEMENT per wallet txn ────────────────
+  //   User: "چاہے ہم سینڈ کریں یا ریسیو کریں تو کیش ان ہینڈ سیل کے لحاظ
+  //   سے بڑھتا جاتا ہے، حقیقت میں ہمارے پاس وہ کیش موجود ہی نہیں ہوتا۔
+  //   جب ہم بیلنس ریسیو کریں تو ہمارے پاس سے کیش کم ہونے چاہیے اور جب
+  //   ہم بیلنس سینڈ کریں تو ہمارے پاس کیش ریسیو ہونا چاہیے"
+  //   SEND    → cash IN  (customer handed over principal + charges)
+  //   RECEIVE → cash OUT (we handed cash to the customer)
+  //   Only POS-checkout txns touch the drawer: either they carry a
+  //   cashAmount (v2.10.164+) or their note starts with "POS sale"
+  //   (legacy). Manual entries from LoadBill Management keep zero effect,
+  //   exactly like v2.10.113 requested.
+  let walletCashIn = 0;
+  let walletCashOut = 0;
+  for (const t of walletTxns) {
+    const isPosTxn = (t.cashAmount || 0) > 0 || (t.note || "").startsWith("POS sale");
+    if (!isPosTxn) continue;
+    if (t.type === "SEND") {
+      walletCashIn += (t.cashAmount || 0) > 0 ? t.cashAmount : t.amount + (t.serviceCharge || 0);
+    } else {
+      // RECEIVE: cash we GAVE to the customer (legacy fallback: principal
+      // minus the fee the shop kept)
+      walletCashOut += (t.cashAmount || 0) > 0 ? t.cashAmount : Math.max(0, t.amount - (t.serviceCharge || 0));
+    }
+  }
   const walletSummary = {
     totalSent: walletTxns.filter((t) => t.type === "SEND").reduce((s, t) => s + (t.amount || 0), 0),
     totalReceived: walletTxns.filter((t) => t.type === "RECEIVE").reduce((s, t) => s + (t.amount || 0), 0),
     serviceCharges: walletTxns.reduce((s, t) => s + (t.serviceCharge || 0), 0),
     sendCount: walletTxns.filter((t) => t.type === "SEND").length,
     receiveCount: walletTxns.filter((t) => t.type === "RECEIVE").length,
+    // v2.10.164: real cash movement with the customers
+    cashIn: walletCashIn,
+    cashOut: walletCashOut,
+    netCash: walletCashIn - walletCashOut,
   };
 
   // ─── v2.10.163: MOBILE LOAD summary ───────────────────────────────────
@@ -190,11 +254,20 @@ export async function GET(req: NextRequest) {
   //   4. Mobile load profit
   // Each source is ALSO shown separately in profitBreakdown so the user
   // can check them one by one.
+  // v2.10.164: DOUBLE-COUNT FIX — wallet & load pseudo-products used to
+  //   count their commission inside Store Sales profit TOO (their price
+  //   minus their cost = charges). Now their margin is removed from the
+  //   store figure and lives ONLY in its own source below, so the combined
+  //   total is the REAL income.
   const storeSalesProfit =
     totalRevenue -
     totalCost -
     sales.reduce((s, x) => s + x.discount, 0) -
-    totalExtraCharges;
+    totalExtraCharges -
+    (walletItemsRevenue - walletItemsCost) - // wallet commission → walletCharges
+    (loadItemsRevenue - loadItemsCost);      // load commission  → loadSales
+  kiryanaSales.cost = totalCost - walletItemsCost - loadItemsCost;
+  kiryanaSales.profit = storeSalesProfit;
   const profitBreakdown = {
     storeSales: storeSalesProfit,
     billCharges: billPaymentTotals.totalCharges,
@@ -446,6 +519,12 @@ export async function GET(req: NextRequest) {
   // For non-today ranges, opening cash doesn't apply (we only track today's
   // opening) — the value will reflect only the cash flow movements in range.
   const cashSales = sales.filter(s => s.paymentMethod === "CASH").reduce((s, x) => s + x.total, 0);
+  // v2.10.164: Wallet pseudo-products inside CASH sales are NOT cash income
+  //   — their real cash effect comes from the WalletTxn cashAmount below
+  //   (RECEIVE → cash OUT to the customer, SEND → cash IN from the
+  //   customer). Remove their portion from the raw cash-sales sum.
+  const cashSalesExWallet = cashSales - cashSalesWalletPortion;
+  const netWalletCash = walletCashIn - walletCashOut;
 
   // Cash entries (opening + manual in/out) — these are karyana drawer movements
   const cashEntries = await db.cashEntry.findMany({
@@ -471,9 +550,14 @@ export async function GET(req: NextRequest) {
   // v2.10.117: cashOnHand now includes cashDeposits again — customer
   //   card top-ups ARE cash drawer inflows (the customer handed cash
   //   to the shopkeeper to deposit on their card balance).
+  // v2.10.164: wallet cash uses the REAL movement:
+  //   SEND → +cash the customer handed over · RECEIVE → −cash we gave.
+  //   User: "جب ہم بیلنس ریسیو کریں تو ہمارے پاس سے کیش کم ہونے چاہیے
+  //   اور جب ہم بیلنس سینڈ کریں تو ہمارے پاس کیش ریسیو ہونا چاہیے"
   const cashOnHand =
     openingCash +
-    cashSales +
+    cashSalesExWallet +   // v2.10.164: store/other items paid in cash (wallet removed)
+    netWalletCash +       // v2.10.164: real wallet cash IN/OUT with customers
     totalCashDepositsInDrawer +  // v2.10.117: customer card top-ups with cash
     billPaymentTotals.totalReceived +  // v2.10.122: bill payments received
     manualCashIn -
@@ -491,6 +575,9 @@ export async function GET(req: NextRequest) {
     totalCost,
     totalProfit,       // v2.10.163: all 4 income sources (see profitBreakdown)
     totalExtraCharges, // v2.10.153: pass-through charges, separate from profit
+    // v2.10.164: کریانہ سیل — store-only sales (wallet & load removed),
+    //   shown at the TOP of the Today report next to Send/Receive Money.
+    kiryanaSales,
     // v2.10.160: bill-payment service charges included in totalProfit, so
     //   the evening total shows the shop's REAL income (sales profit +
     //   bill commission). Displayed as its own line in Reports.
@@ -567,7 +654,14 @@ export async function GET(req: NextRequest) {
     cashOnHand: {
       total: cashOnHand,
       opening: openingCash,
+      // v2.10.164: cashSales keeps the RAW figure (all CASH sales incl.
+      //   wallet pseudo-products) for transparency; storeCashSales is the
+      //   wallet-free amount actually used in the formula. The wallet cash
+      //   itself is listed separately right below (in/out).
       cashSales,
+      storeCashSales: cashSalesExWallet,
+      walletCashIn,   // v2.10.164: SEND — cash customers handed over (+)
+      walletCashOut,  // v2.10.164: RECEIVE — cash we gave to customers (−)
       cashDeposits: totalCashDepositsInDrawer,  // v2.10.117: customer card top-ups
       billPayments: billPaymentTotals.totalReceived,  // v2.10.122: bill payments received
       cashReturns: cashReturnsAmount,  // v2.10.109: only CASH refunds

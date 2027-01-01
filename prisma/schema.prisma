@@ -312,6 +312,13 @@ model WalletTxn {
   type          String                       // SEND | RECEIVE
   amount        Float                        // Principal amount sent/received
   serviceCharge Float    @default(0)          // Editable service fee (profit)
+  // v2.10.164: Physical CASH movement with the customer.
+  //   SEND    → cash the customer HANDED OVER (principal + charges) → drawer IN
+  //   RECEIVE → cash GIVEN TO the customer                                  → drawer OUT
+  //   0 = no cash tracking (legacy txns / LoadBill Management manual entries)
+  // User: "جب ہم بیلنس ریسیو کریں تو ہمارے پاس سے کیش کم ہونے چاہیے
+  //   اور جب ہم بیلنس سینڈ کریں تو ہمارے پاس کیش ریسیو ہونا چاہیے"
+  cashAmount    Float    @default(0)
   due           Float    @default(0)          // Remaining unpaid amount
   customerName  String?
   customerPhone String?
