@@ -144,23 +144,22 @@ function BankAccountsStrip({ settings }: PosViewProps) {
       : "border-blue-300 bg-blue-50 text-blue-700";
 
   return (
-    // v2.10.163: TWO-ROW layout (user: "POS پیج کے ٹاپ پر تمام بینک ایک لائن
-    //   میں ہیں، زیادہ بینک ہونے سے لائن رائیٹ سائیڈ سکرول کر گئی ہے —
-    //   دو لائنوں میں ڈیوائڈ ہو جائے تاکہ سب کچھ ایک جگہ نظر آئے").
-    //   Row 1: all bank/wallet chips (flex-wrap — with MANY banks they
-    //          simply flow onto more lines, everything stays visible).
-    //   Row 2: TOTAL + Bills Today summary chips.
-    //   No horizontal scrolling — nothing is hidden off-screen anymore.
-    <div className="rounded-xl border bg-muted/40 p-2 space-y-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="flex items-center gap-1.5 text-xs font-bold text-muted-foreground whitespace-nowrap pr-1">
-          <Building2 className="w-4 h-4 text-blue-600" />
+    // v2.10.165: SINGLE COMPACT ROW (user: "مین پی او ایس پیج کا ایریا بڑا ہے
+    //   ... ٹاپ کی بینک کی ساری ڈیٹیل ... پورا پیج ہونا چاہیے تھا کہ کوئی
+    //   چیز بھی کم یا زیادہ نہ ہو"). Accounts + TOTAL + Bills Today all in
+    //   ONE flex-wrap row with tight padding — with few banks it's a single
+    //   slim line; with many banks the chips simply wrap inside the same
+    //   compact strip (no separate summary row eating vertical space).
+    <div className="rounded-lg border bg-muted/40 px-2 py-1.5">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex items-center gap-1 text-[11px] font-bold text-muted-foreground whitespace-nowrap pr-0.5">
+          <Building2 className="w-3.5 h-3.5 text-blue-600" />
           Accounts
         </div>
         {accounts.map((a) => (
           <div
             key={a.id}
-            className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 whitespace-nowrap shadow-sm ${providerStyle(
+            className={`flex items-center gap-1.5 rounded-md border px-2 py-1 whitespace-nowrap ${providerStyle(
               a.provider
             )}`}
             title={`${a.name}${a.accountNumber ? " — " + a.accountNumber : ""}${
@@ -168,44 +167,33 @@ function BankAccountsStrip({ settings }: PosViewProps) {
             }`}
           >
             {a.provider === "BANK" ? (
-              <Landmark className="w-4 h-4 flex-shrink-0" />
+              <Landmark className="w-3.5 h-3.5 flex-shrink-0" />
             ) : (
-              <Smartphone className="w-4 h-4 flex-shrink-0" />
+              <Smartphone className="w-3.5 h-3.5 flex-shrink-0" />
             )}
-            <span className="text-xs font-semibold max-w-[140px] truncate">{a.name}</span>
-            <span className="text-sm font-black tabular-nums">
+            <span className="text-[11px] font-semibold max-w-[130px] truncate">{a.name}</span>
+            <span className="text-xs font-black tabular-nums">
               {formatMoney(Number(a.balance) || 0, currency)}
             </span>
           </div>
         ))}
         {accounts.length === 0 && loaded && (
-          <span className="text-xs text-muted-foreground whitespace-nowrap">
+          <span className="text-[11px] text-muted-foreground whitespace-nowrap">
             No bank/wallet accounts — add them in Load &amp; Bill Management
           </span>
         )}
+        {accounts.length > 0 && (
+          <div className="flex items-center gap-1.5 rounded-md border-2 border-blue-600 bg-blue-600 text-white px-2 py-1 whitespace-nowrap">
+            <span className="text-[11px] font-semibold">TOTAL</span>
+            <span className="text-xs font-black tabular-nums">{formatMoney(total, currency)}</span>
+          </div>
+        )}
+        <div className="flex items-center gap-1.5 rounded-md border border-amber-300 bg-amber-50 text-amber-800 px-2 py-1 whitespace-nowrap">
+          <FileText className="w-3.5 h-3.5 flex-shrink-0" />
+          <span className="text-[11px] font-semibold">Bills Today</span>
+          <span className="text-xs font-black tabular-nums">{formatMoney(billsToday, currency)}</span>
+        </div>
       </div>
-      {accounts.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-2 rounded-lg border-2 border-blue-600 bg-blue-600 text-white px-3 py-1.5 whitespace-nowrap shadow-sm">
-            <span className="text-xs font-semibold">TOTAL</span>
-            <span className="text-sm font-black tabular-nums">{formatMoney(total, currency)}</span>
-          </div>
-          <div className="flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 text-amber-800 px-3 py-1.5 whitespace-nowrap shadow-sm">
-            <FileText className="w-4 h-4 flex-shrink-0" />
-            <span className="text-xs font-semibold">Bills Today</span>
-            <span className="text-sm font-black tabular-nums">{formatMoney(billsToday, currency)}</span>
-          </div>
-        </div>
-      )}
-      {accounts.length === 0 && (
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 text-amber-800 px-3 py-1.5 whitespace-nowrap shadow-sm">
-            <FileText className="w-4 h-4 flex-shrink-0" />
-            <span className="text-xs font-semibold">Bills Today</span>
-            <span className="text-sm font-black tabular-nums">{formatMoney(billsToday, currency)}</span>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
@@ -2037,57 +2025,64 @@ export function PosView({ settings }: PosViewProps) {
   const balanceDue = change < 0 ? Math.abs(change) : 0;
 
   return (
-    <div className="space-y-4">
+    // v2.10.165: FULL-HEIGHT FIT — the ENTIRE POS page (bank strip + search +
+    //   buttons + categories + products + full cart with totals) now fits in
+    //   ONE screen with NO page scrolling.
+    //   User: "مین پی او ایس پیج کا ایریا بڑا ہے ... ٹوٹل اور باقی چیزیں نظر
+    //   نہیں اتی وہ نیچے ڈاؤن ہو جاتی ہے ... یہ پورا پیج ہونا چاہیے تھا کہ
+    //   کوئی چیز بھی کم یا زیادہ نہ ہو"
+    //   The root is a flex column that fills the app shell's POS wrapper
+    //   (app-shell.tsx gives it flex-1 min-h-0 on lg screens). The product
+    //   grid and the cart each flex to the remaining height (min-h-0), and
+    //   ONLY they scroll internally.
+    <div className="flex-1 min-h-0 flex flex-col gap-2.5">
       {/* v2.10.159: Bank accounts strip (live balances) at the TOP of the
           POS page — every JazzCash / Easypaisa / Bank account from Load &
           Bill Management + TOTAL + Bills Today, always visible, live. */}
       <BankAccountsStrip settings={settings} />
 
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold flex items-center gap-2">
-            <ShoppingCart className="w-6 h-6 text-emerald-600" />
-            Sell (POS)
-          </h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            Select products or scan a barcode
-          </p>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div className="grid flex-1 min-h-0 grid-cols-1 lg:grid-cols-3 lg:grid-rows-[minmax(0,1fr)] gap-3">
         {/* Products section */}
-        <div className="lg:col-span-2 space-y-3">
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-            <Input
-              ref={searchRef}
-              placeholder="Search by name... (↑↓ navigate, Enter add, Alt checkout) — Barcode scanning is automatic"
-              value={q}
-              onChange={(e) => {
-                const v = e.target.value;
-                setQ(v);
-                // Only highlight first match when user is actively searching.
-                // When search is cleared, remove highlight entirely.
-                setHighlightedIndex(v.trim() ? 0 : -1);
-              }}
-              className="pl-10 h-11"
-            />
+        <div className="lg:col-span-2 flex flex-col gap-2 min-h-0">
+          {/* v2.10.165: compact title INLINE with the search bar (the old
+              standalone heading + subtitle wasted ~60px of vertical space) */}
+          <div className="flex items-center gap-2">
+            <h1 className="hidden xl:flex items-center gap-1.5 text-lg font-bold whitespace-nowrap">
+              <ShoppingCart className="w-5 h-5 text-emerald-600" />
+              Sell (POS)
+            </h1>
+            <div className="relative flex-1">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+              <Input
+                ref={searchRef}
+                placeholder="Search by name... (↑↓ navigate, Enter add, Alt checkout) — Barcode scanning is automatic"
+                value={q}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setQ(v);
+                  // Only highlight first match when user is actively searching.
+                  // When search is cleared, remove highlight entirely.
+                  setHighlightedIndex(v.trim() ? 0 : -1);
+                }}
+                className="pl-10 h-10"
+              />
+            </div>
           </div>
 
           {/* v2.10.159: ACTION BUTTONS ROW — moved DOWN from the page header
               to sit right with the search bar.
+              v2.10.165: compacted (py-1.5, text-xs) so the page fits one screen.
               User: "یہاں پر اوپر باقی بٹن لگے ہوئے ہیں اور بٹن کو نیچے بالکل
               سرچ لائن بار کے ساتھ کر دو اور اس کے اوپر ... بینک اکاؤنٹ ...
               ٹوٹل رقم وہاں اوپر شو ہونی چاہیے"
               (buttons go down next to the search line; the top shows the
               bank accounts strip instead) */}
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             {/* 3-way price toggle: Retail / Wholesale / Shopkeeper */}
-            <div className="flex rounded-lg border-2 overflow-hidden shadow-sm">
+            <div className="flex rounded-lg border-2 overflow-hidden">
               <button
                 onClick={() => cart.setSaleType("RETAIL")}
-                className={`px-4 py-2 text-sm font-bold transition-all ${
+                className={`px-3 py-1.5 text-xs font-bold transition-all ${
                   cart.saleType === "RETAIL"
                     ? "bg-emerald-600 text-white shadow-inner"
                     : "bg-background hover:bg-emerald-50 text-emerald-700"
@@ -2097,7 +2092,7 @@ export function PosView({ settings }: PosViewProps) {
               </button>
               <button
                 onClick={() => cart.setSaleType("WHOLESALE")}
-                className={`px-4 py-2 text-sm font-bold transition-all border-l-2 ${
+                className={`px-3 py-1.5 text-xs font-bold transition-all border-l-2 ${
                   cart.saleType === "WHOLESALE"
                     ? "bg-amber-500 text-white shadow-inner"
                     : "bg-background hover:bg-amber-50 text-amber-700"
@@ -2107,7 +2102,7 @@ export function PosView({ settings }: PosViewProps) {
               </button>
               <button
                 onClick={() => cart.setSaleType("SHOPKEEPER")}
-                className={`px-4 py-2 text-sm font-bold transition-all border-l-2 ${
+                className={`px-3 py-1.5 text-xs font-bold transition-all border-l-2 ${
                   cart.saleType === "SHOPKEEPER"
                     ? "bg-purple-600 text-white shadow-inner"
                     : "bg-background hover:bg-purple-50 text-purple-700"
@@ -2122,11 +2117,12 @@ export function PosView({ settings }: PosViewProps) {
                 اور رپورٹ کے اندر بھی دکھانا ہے کہ ٹوٹل اج پرچیز کتنے کی ہے" */}
             <Button
               variant="outline"
+              size="sm"
               onClick={() => setPurchaseDialogOpen(true)}
-              className="border-blue-300 text-blue-700 hover:bg-blue-50 font-bold"
+              className="border-blue-300 text-blue-700 hover:bg-blue-50 font-bold h-8 text-xs"
               title="Record a purchase (stock buying)"
             >
-              <Package className="w-4 h-4 mr-2" /> Purchase
+              <Package className="w-3.5 h-3.5 mr-1" /> Purchase
             </Button>
             {/* v2.10.108: Cash In button — record opening cash / cash in / cash out
                 User: "صبح جب اوپننگ ہو شاپ کی تو کیش جو ہم نے گلے کے اندر ان کرنا ہے
@@ -2134,22 +2130,24 @@ export function PosView({ settings }: PosViewProps) {
                 ہے وہ شو ہو سیل زیرو لیکن کیش جو ہمارے پاس دکان میں موجود ہوگا وہ دکھائے گا" */}
             <Button
               variant="outline"
+              size="sm"
               onClick={() => {
                 setCashInType("OPENING");
                 setCashInAmount("");
                 setCashInDescription("");
                 setCashInDialogOpen(true);
               }}
-              className="border-emerald-400 text-emerald-700 hover:bg-emerald-50 font-bold"
+              className="border-emerald-400 text-emerald-700 hover:bg-emerald-50 font-bold h-8 text-xs"
               title="Record opening cash / cash in / cash out"
             >
-              <Banknote className="w-4 h-4 mr-2" /> Cash In
+              <Banknote className="w-3.5 h-3.5 mr-1" /> Cash In
             </Button>
             {/* v2.10.111: Bill Payment button — quick bill collection dialog.
                 Records bill amount + extra charges + total received + due.
                 Shows in Load & Bill Management → Bill tab. NOT in Reports. */}
             <Button
               variant="outline"
+              size="sm"
               onClick={() => {
                 // v2.10.112: Reset to single-bill state when opening dialog
                 setBillItems([{ category: "electricity", amount: "", charges: "" }]);
@@ -2157,32 +2155,34 @@ export function PosView({ settings }: PosViewProps) {
                 setBillPayCustomer("");
                 setBillPayDialogOpen(true);
               }}
-              className="border-amber-400 text-amber-700 hover:bg-amber-50 font-bold"
+              className="border-amber-400 text-amber-700 hover:bg-amber-50 font-bold h-8 text-xs"
               title="Collect a bill payment from customer (Ctrl+B shortcut)"
             >
-              <FileText className="w-4 h-4 mr-2" /> Bill Payment
+              <FileText className="w-3.5 h-3.5 mr-1" /> Bill Payment
             </Button>
             <Button
               variant="outline"
+              size="sm"
               onClick={() => setReturnOpen(true)}
-              className="border-emerald-200 text-emerald-700 hover:bg-emerald-50"
+              className="border-emerald-200 text-emerald-700 hover:bg-emerald-50 h-8 text-xs"
             >
-              <RotateCcw className="w-4 h-4 mr-2" /> Return
+              <RotateCcw className="w-3.5 h-3.5 mr-1" /> Return
             </Button>
             <Button
               variant="outline"
+              size="sm"
               onClick={() => setCalcOpen(true)}
-              className="border-emerald-200 text-emerald-700 hover:bg-emerald-50"
+              className="border-emerald-200 text-emerald-700 hover:bg-emerald-50 h-8 text-xs"
             >
-              <Calculator className="w-4 h-4 mr-2" /> Calculator
+              <Calculator className="w-3.5 h-3.5 mr-1" /> Calculator
             </Button>
           </div>
 
-          {/* category chips */}
-          <div className="flex gap-2 overflow-x-auto pb-1">
+          {/* category chips — v2.10.165: compact (py-1, text-xs) */}
+          <div className="flex gap-1.5 overflow-x-auto pb-0.5">
             <button
               onClick={() => setActiveCat("")}
-              className={`px-3 py-1.5 rounded-full text-sm whitespace-nowrap transition-colors ${
+              className={`px-2.5 py-1 rounded-full text-xs whitespace-nowrap transition-colors ${
                 activeCat === ""
                   ? "bg-emerald-600 text-white"
                   : "bg-muted hover:bg-muted/70"
@@ -2194,7 +2194,7 @@ export function PosView({ settings }: PosViewProps) {
               <button
                 key={c.id}
                 onClick={() => setActiveCat(c.id)}
-                className={`px-3 py-1.5 rounded-full text-sm whitespace-nowrap transition-colors ${
+                className={`px-2.5 py-1 rounded-full text-xs whitespace-nowrap transition-colors ${
                   activeCat === c.id
                     ? "bg-emerald-600 text-white"
                     : "bg-muted hover:bg-muted/70"
@@ -2206,39 +2206,44 @@ export function PosView({ settings }: PosViewProps) {
           </div>
 
           {loading ? (
-            <ScrollArea className="h-[calc(100vh-360px)] pr-2">
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+            <ScrollArea className="flex-1 min-h-0 pr-2">
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
                 {Array.from({ length: 8 }).map((_, i) => (
                   <div
                     key={i}
-                    className="h-32 rounded-xl bg-muted animate-pulse"
+                    className="h-24 rounded-xl bg-muted animate-pulse"
                   />
                 ))}
               </div>
             </ScrollArea>
           ) : products.length === 0 ? (
             <Card>
-              <CardContent className="py-12 text-center text-muted-foreground">
+              <CardContent className="py-8 text-center text-muted-foreground">
                 <Package className="w-10 h-10 mx-auto mb-2 opacity-50" />
                 No products found
               </CardContent>
             </Card>
           ) : (
-            <ScrollArea className="h-[calc(100vh-360px)] pr-2">
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+            /* v2.10.165: flex-1 min-h-0 — the grid fills ALL remaining height
+                (no more hardcoded calc(100vh-360px) that overflowed the
+                screen). Only this area scrolls, never the whole page. */
+            <ScrollArea className="flex-1 min-h-0 pr-2">
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
                 {products.map((p, idx) => (
                 <button
                   key={p.id}
                   data-product-idx={idx}
                   onClick={() => promptQuantity(p)}
                   disabled={!p.active}
-                  className={`group text-left bg-card rounded-xl border p-2 transition-all disabled:opacity-50 ${
+                  className={`group text-left bg-card rounded-xl border p-1.5 transition-all disabled:opacity-50 ${
                     idx === highlightedIndex
                       ? "border-emerald-500 ring-2 ring-emerald-400 shadow-md"
                       : "hover:border-emerald-400 hover:shadow-md"
                   }`}
                 >
-                  <div className="aspect-square rounded-lg bg-gradient-to-br from-emerald-50 to-amber-50 flex items-center justify-center mb-1.5 overflow-hidden">
+                  {/* v2.10.165: fixed-height thumbnail (was aspect-square —
+                      square cards were ~2× taller, hiding most products) */}
+                  <div className="h-14 sm:h-16 rounded-lg bg-gradient-to-br from-emerald-50 to-amber-50 flex items-center justify-center mb-1 overflow-hidden">
                     {p.image ? (
                       <img
                         src={p.image}
@@ -2246,10 +2251,10 @@ export function PosView({ settings }: PosViewProps) {
                         className="w-full h-full object-cover"
                       />
                     ) : (
-                      <Package className="w-6 h-6 text-emerald-600/50" />
+                      <Package className="w-5 h-5 text-emerald-600/50" />
                     )}
                   </div>
-                  <div className="font-medium text-xs line-clamp-2 min-h-[2rem] leading-tight">
+                  <div className="font-medium text-xs line-clamp-1 leading-tight" title={p.name}>
                     {p.name}
                   </div>
                   <div className="flex items-center justify-between mt-1">
@@ -2292,10 +2297,15 @@ export function PosView({ settings }: PosViewProps) {
             v2.10.154: Constrained to viewport height on large screens so the
             total/checkout area is always visible without scrolling.
             User: "کارٹ کا پیج کا سائز بڑا ہونے کی وجہ سے ہمیں کوڈ سکرول کر کے
-            نیچے چیک کرنا پڑتا ہے ٹوٹل پیمنٹ کتنی ہے" */}
-        <div className="lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:flex lg:flex-col">
-          <Card className="border-2 border-emerald-700 bg-emerald-100 dark:bg-emerald-900/40 shadow-lg">
-            <CardContent className="p-4 space-y-3">
+            نیچے چیک کرنا پڑتا ہے ٹوٹل پیمنٹ کتنی ہے"
+            v2.10.165: fills the grid row height (h-full) — the ITEMS list
+            flexes (flex-1 min-h-0) so MORE products are visible at once and
+            the totals + Checkout button are ALWAYS on screen.
+            User: "کاٹ کے ایٹم کی سپیس زیادہ ہے ایک وقت میں صرف تین ہی
+            پروڈکٹ نظر اتی ہیں ... زیادہ پروڈکٹ نظر ائیں cart کے اندر" */}
+        <div className="lg:col-span-1 flex flex-col min-h-0">
+          <Card className="flex-1 min-h-0 flex flex-col border-2 border-emerald-700 bg-emerald-100 dark:bg-emerald-900/40 shadow-lg">
+            <CardContent className="flex-1 min-h-0 flex flex-col p-3 gap-2 overflow-hidden">
               {/* v2.10.48: Pending Product Load Requests — shown at top of cart */}
               <PendingLoadsWidget onAddToCart={(load) => {
                 // Add the load request as a virtual product to the cart
@@ -2342,7 +2352,7 @@ export function PosView({ settings }: PosViewProps) {
               }} />
 
               {/* v2.10.16: Cart header with proper layout — no overflow */}
-              <div className="flex flex-col gap-2">
+              <div className="flex flex-col gap-2 flex-shrink-0">
                 <div className="flex items-center justify-between">
                   <h2 className="font-bold flex items-center gap-2 text-emerald-900 dark:text-emerald-100">
                     <ShoppingCart className="w-5 h-5 text-emerald-700" />
@@ -2451,17 +2461,19 @@ export function PosView({ settings }: PosViewProps) {
               )}
 
               {cart.items.length === 0 ? (
-                <div className="py-10 text-center text-muted-foreground text-sm">
+                <div className="flex-1 py-6 text-center text-muted-foreground text-sm">
                   <ShoppingCart className="w-8 h-8 mx-auto mb-2 opacity-40" />
                   Cart is empty
                 </div>
               ) : (
                 <>
-                  {/* v2.10.154: Changed from h-[40vh] to h-[25vh] max — on large
-                      screens 40vh was too tall, pushing totals below viewport.
-                      User: "پیج پوری سکرین پر پورا نہیں ا رہا" */}
-                  <ScrollArea className="h-[25vh] max-h-[300px] pr-2">
-                    <div className="space-y-2">
+                  {/* v2.10.165: flex-1 min-h-0 — the items list now takes ALL
+                      the space between the header and the totals, so many
+                      more products are visible at once (was a fixed
+                      h-[25vh] that showed only ~3 items).
+                      User: "ایک وقت میں صرف تین ہی پروڈکٹ نظر اتی ہیں" */}
+                  <ScrollArea className="flex-1 min-h-0 pr-1.5">
+                    <div className="space-y-1">
                       {[...cart.items].reverse().map((item) => {
                         // v2.10.74: Per-item price override (e.g. wholesale price for one item)
                         const basePrice =
@@ -2480,7 +2492,7 @@ export function PosView({ settings }: PosViewProps) {
                           <div
                             key={item.product.id}
                             data-cart-item={item.product.id}
-                            className={`rounded-lg border p-2 space-y-1 transition-colors ${
+                            className={`rounded-lg border px-1.5 py-1 space-y-0.5 transition-colors ${
                               isSel
                                 ? "border-blue-500 bg-blue-50/70 dark:bg-blue-950/40 ring-2 ring-blue-400"
                                 : isChk
@@ -2488,38 +2500,44 @@ export function PosView({ settings }: PosViewProps) {
                                 : "bg-background"
                             }`}
                           >
-                            {/* Top row: product name (left, truncate) + remove button (right) */}
-                            <div className="flex items-start justify-between gap-2">
-                              <div className="flex items-start gap-1.5 min-w-0 flex-1">
+                            {/* Top row: product name (left, 1-line truncate) + remove (right) —
+                                v2.10.165: single-line names keep each item slim
+                                (full name on hover via title attr) */}
+                            <div className="flex items-center justify-between gap-1.5">
+                              <div className="flex items-center gap-1.5 min-w-0 flex-1">
                                 {/* v2.10.160: ✓ tally badge (Enter toggles it) */}
                                 {isChk && (
                                   <span
-                                    className="mt-0.5 h-5 w-5 flex-shrink-0 rounded-full bg-emerald-600 text-white flex items-center justify-center text-[11px] font-black"
+                                    className="h-4 w-4 flex-shrink-0 rounded-full bg-emerald-600 text-white flex items-center justify-center text-[10px] font-black"
                                     title="Checked — press Enter (while selected) to undo"
                                   >
                                     ✓
                                   </span>
                                 )}
-                                <div className="text-sm font-medium leading-tight line-clamp-2 min-w-0" title={item.product.name}>
+                                <div className="text-xs font-medium leading-tight line-clamp-1 min-w-0" title={item.product.name}>
                                   {item.product.name}
                                 </div>
                               </div>
-                              <Button
-                                size="icon"
-                                variant="ghost"
-                                className="h-6 w-6 text-red-600 hover:bg-red-50 flex-shrink-0"
-                                onClick={() => cart.removeItem(item.product.id)}
-                              >
-                                <X className="w-3.5 h-3.5" />
-                              </Button>
+                              <div className="flex items-center gap-1.5 flex-shrink-0">
+                                <div className="text-[10px] text-muted-foreground whitespace-nowrap" title={`Unit price: ${formatMoney(unitPrice, currency)} / ${unitLabel(item.product.unit)}`}>
+                                  @{formatMoney(unitPrice, currency)}
+                                </div>
+                                <Button
+                                  size="icon"
+                                  variant="ghost"
+                                  className="h-5 w-5 text-red-600 hover:bg-red-50 flex-shrink-0"
+                                  onClick={() => cart.removeItem(item.product.id)}
+                                >
+                                  <X className="w-3 h-3" />
+                                </Button>
+                              </div>
                             </div>
-                            {/* Bottom row: unit price (always visible, left) + qty controls (middle) + line total (right, always visible) */}
+                            {/* Bottom row: per-item price buttons (left, only if applicable) + qty controls (middle) + line total (right) */}
                             <div className="flex items-center justify-between gap-2">
-                              <div className="text-xs text-muted-foreground whitespace-nowrap flex-shrink-0">
-                                {formatMoney(unitPrice, currency)} / {unitLabel(item.product.unit)}
+                              <div className="text-[10px] whitespace-nowrap flex-shrink-0">
                                 {/* v2.10.74: Per-item price toggle buttons */}
-                                {item.product.wholesalePrice > 0 && item.product.wholesalePrice !== item.product.salePrice && (
-                                  <div className="flex gap-0.5 mt-0.5">
+                                {item.product.wholesalePrice > 0 && item.product.wholesalePrice !== item.product.salePrice ? (
+                                  <div className="flex gap-0.5">
                                     <button
                                       className={`text-[9px] px-1 py-0.5 rounded ${unitPrice === item.product.salePrice ? "bg-emerald-600 text-white" : "bg-muted text-muted-foreground"}`}
                                       onClick={() => cart.setItemPrice(item.product.id, item.product.salePrice)}
@@ -2541,13 +2559,15 @@ export function PosView({ settings }: PosViewProps) {
                                       </button>
                                     )}
                                   </div>
+                                ) : (
+                                  <span className="text-muted-foreground">{unitLabel(item.product.unit)}</span>
                                 )}
                               </div>
                               <div className="flex items-center gap-1 flex-shrink-0">
                                 <Button
                                   size="icon"
                                   variant="outline"
-                                  className="h-6 w-6"
+                                  className="h-5 w-5"
                                   onClick={() => {
                                     const step = isLooseUnit(item.product.unit) ? 0.5 : 1;
                                     // No stock limit on decrement — user can always reduce
@@ -2568,7 +2588,7 @@ export function PosView({ settings }: PosViewProps) {
                                 <Button
                                   size="icon"
                                   variant="outline"
-                                  className="h-6 w-6"
+                                  className="h-5 w-5"
                                   onClick={() => {
                                     const step = isLooseUnit(item.product.unit) ? 0.5 : 1;
                                     // v2.10.95: CRITICAL FIX — The + button had its OWN
@@ -2640,11 +2660,14 @@ export function PosView({ settings }: PosViewProps) {
                     </div>
                   </ScrollArea>
 
-                  <Separator />
+                  {/* v2.10.165: compact bottom controls (inputs h-8, removed the
+                      duplicate "Items in cart" row — the header chip already
+                      shows products · qty) so totals + Checkout ALWAYS fit. */}
+                  <Separator className="flex-shrink-0" />
 
                   {/* linked shop card — shows customer name, ID, balance, last txn */}
                   {scannedCard && (
-                    <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 space-y-2">
+                    <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-2 space-y-1.5 flex-shrink-0">
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2">
                           <CreditCard className="w-4 h-4 text-emerald-600" />
@@ -2722,14 +2745,14 @@ export function PosView({ settings }: PosViewProps) {
                   )}
 
                   {/* customer */}
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-2 gap-1.5 flex-shrink-0">
                     <Input
                       placeholder="Customer name"
                       value={cart.customerName}
                       onChange={(e) =>
                         cart.setCustomer(e.target.value, cart.customerPhone)
                       }
-                      className="h-9 text-sm"
+                      className="h-8 text-xs"
                     />
                     <Input
                       placeholder="Phone"
@@ -2737,12 +2760,12 @@ export function PosView({ settings }: PosViewProps) {
                       onChange={(e) =>
                         cart.setCustomer(cart.customerName, e.target.value)
                       }
-                      className="h-9 text-sm"
+                      className="h-8 text-xs"
                     />
                   </div>
 
                   {/* discount + extra charges (v2.10.110) */}
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-2 gap-1.5 flex-shrink-0">
                     <div className="flex items-center gap-1">
                       <Label className="text-xs whitespace-nowrap">Discount</Label>
                       <Input
@@ -2751,7 +2774,7 @@ export function PosView({ settings }: PosViewProps) {
                         onChange={(e) =>
                           cart.setDiscount(Number(e.target.value) || 0)
                         }
-                        className="h-9"
+                        className="h-8"
                         placeholder="0"
                       />
                     </div>
@@ -2770,7 +2793,7 @@ export function PosView({ settings }: PosViewProps) {
                         onChange={(e) =>
                           cart.setExtraCharges(Number(e.target.value) || 0)
                         }
-                        className="h-9 border-amber-300"
+                        className="h-8 border-amber-300"
                         placeholder="0"
                       />
                     </div>
@@ -2781,25 +2804,13 @@ export function PosView({ settings }: PosViewProps) {
                       value={cart.extraChargesNote}
                       onChange={(e) => cart.setExtraChargesNote(e.target.value)}
                       placeholder="Extra charges note (optional) — e.g. Delivery, Service fee"
-                      className="h-8 text-xs border-amber-200"
+                      className="h-7 text-xs border-amber-200 flex-shrink-0"
                     />
                   )}
 
-                  {/* totals */}
-                  <div className="space-y-1 text-sm">
-                    {/* v2.10.75: Item count summary — distinct products + total quantity */}
-                    {cart.items.length > 0 && (
-                      <div className="flex justify-between items-center bg-emerald-50 dark:bg-emerald-950/30 rounded px-2 py-1 text-xs">
-                        <span className="text-emerald-800 dark:text-emerald-200 font-medium">
-                          Items in cart
-                        </span>
-                        <span className="text-emerald-800 dark:text-emerald-200 font-bold">
-                          {cart.items.length} {cart.items.length === 1 ? "product" : "products"}
-                          {" · "}
-                          {totals.itemCount} {totals.itemCount === 1 ? "piece" : "pieces"}
-                        </span>
-                      </div>
-                    )}
+                  {/* totals — v2.10.165: compact (duplicate item-count row
+                      removed — the cart header chip shows products · qty) */}
+                  <div className="space-y-0.5 text-sm flex-shrink-0">
                     <div className="flex justify-between">
                       <span className="text-muted-foreground">Subtotal</span>
                       <span>{formatMoney(totals.subtotal, currency)}</span>
@@ -2832,7 +2843,7 @@ export function PosView({ settings }: PosViewProps) {
                       </div>
                     )}
                     <Separator />
-                    <div className="flex justify-between text-lg font-bold">
+                    <div className="flex justify-between text-base font-bold">
                       <span>Total{posServiceTaxAmount > 0 ? " (+Tax)" : ""}</span>
                       <span className="text-emerald-700">
                         {formatMoney(grandTotalWithServiceTax, currency)}
@@ -2841,7 +2852,7 @@ export function PosView({ settings }: PosViewProps) {
                   </div>
 
                   <Button
-                    className="w-full bg-emerald-600 hover:bg-emerald-700 h-11"
+                    className="w-full bg-emerald-600 hover:bg-emerald-700 h-10 flex-shrink-0"
                     onClick={() => {
                       // If card linked, direct checkout (no payment dialog)
                       if (scannedCard) {
@@ -4032,7 +4043,7 @@ function CartItemQtyInput({
 
   return (
     <Input
-      className="h-6 w-14 text-center px-1 text-xs"
+      className="h-5 w-12 text-center px-1 text-[11px]"
       value={inputValue}
       inputMode="decimal"
       onFocus={(e) => e.target.select()}

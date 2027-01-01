@@ -12,6 +12,14 @@ export async function GET(req: NextRequest) {
 
     const where: Record<string, any> = {};
 
+    // v2.10.165: Filter by account — the per-bank Detail page in Load & Bill
+    //   → Cash/Wallet tab fetches ONE account's full history.
+    //   User: "وائلٹ کے اندر جب ہم جائیں تو ہر بینک کی ڈیٹیل چیک کر سکیں"
+    const accountId = searchParams.get("accountId");
+    if (accountId) {
+      where.accountId = accountId;
+    }
+
     // Filter by provider
     const provider = searchParams.get("provider");
     if (provider) {
@@ -43,10 +51,15 @@ export async function GET(req: NextRequest) {
       ];
     }
 
+    // v2.10.165: Optional limit param (default 200, max 2000) — the per-bank
+    //   detail page asks for the FULL history (limit=1000)
+    const limitParam = parseInt(searchParams.get("limit") || "200", 10);
+    const take = Math.min(Math.max(isNaN(limitParam) ? 200 : limitParam, 1), 2000);
+
     const transactions = await db.walletTxn.findMany({
       where,
       orderBy: { createdAt: "desc" },
-      take: 200,
+      take,
     });
 
     return NextResponse.json({ transactions });

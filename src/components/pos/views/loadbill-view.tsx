@@ -1395,6 +1395,10 @@ function WalletTab({ isAdmin, refreshKey, onRefresh }: { isAdmin: boolean; refre
   const [accBalance, setAccBalance] = React.useState("");
   // v2.10.52: If set, the Add Account dialog is in EDIT mode
   const [editAccId, setEditAccId] = React.useState<string | null>(null);
+  // v2.10.165: Per-bank DETAIL page (user: "ہر بینک کی ڈیٹیل چیک کر سکیں اور
+  //   ڈیٹ کسٹم سلیکٹ کر سکیں کب سے کب تک ... سینڈ بنی کب ہوئی بقایا کتنی
+  //   رہ گئی ریسیو کتنے ہوئے اور ٹوٹل کتنے ہوئے ٹائم ڈیٹ")
+  const [detailAcc, setDetailAcc] = React.useState<WalletAccount | null>(null);
 
   const load = React.useCallback(async () => {
     setLoading(true);
@@ -1578,6 +1582,13 @@ function WalletTab({ isAdmin, refreshKey, onRefresh }: { isAdmin: boolean; refre
                   <ArrowUpRight className="w-3 h-3 mr-1" /> Send
                 </Button>
               </div>
+              {/* v2.10.165: DETAIL — opens this bank's own page with custom
+                  date range, full SEND/RECEIVE history, balance-after
+                  (بقایا), totals, and per-bank CSV/Print export. */}
+              <Button size="sm" className="h-7 text-xs w-full bg-blue-600 hover:bg-blue-700 text-white"
+                onClick={() => setDetailAcc(a)}>
+                <BarChart3 className="w-3 h-3 mr-1" /> تفصیل — Detail / History
+              </Button>
               {/* v2.10.52: Edit + Delete buttons */}
               {isAdmin && (
                 <div className="flex gap-1 mt-1">
@@ -1665,6 +1676,19 @@ function WalletTab({ isAdmin, refreshKey, onRefresh }: { isAdmin: boolean; refre
         ]}
       />
 
+      {/* v2.10.165: Per-bank DETAIL page — full history with custom date
+          range, SEND/RECEIVE totals, balance-after (بقایا) per txn,
+          time/date, and per-bank CSV + Print export.
+          User: "ہر بینک کی ڈیٹائل چیک کر سکیں اور ڈیٹ کسٹم سلیکٹ کر سکیں
+          کب سے کب تک ... جب ہم ہسٹری نکال لیں تو ہر بینک کی علیحدہ علیحدہ
+          ڈیٹیل نکال سکے" */}
+      {detailAcc && (
+        <AccountDetailDialog
+          account={detailAcc}
+          onClose={() => setDetailAcc(null)}
+        />
+      )}
+
       {/* Add/Edit Account Dialog — v2.10.52: reuses dialog for edit */}
       <Dialog open={addAccOpen} onOpenChange={setAddAccOpen}>
         <DialogContent className="max-w-sm">
@@ -1686,6 +1710,330 @@ function WalletTab({ isAdmin, refreshKey, onRefresh }: { isAdmin: boolean; refre
         </DialogContent>
       </Dialog>
     </Card>
+  );
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// v2.10.165: PER-BANK DETAIL PAGE — opens from the "تفصیل — Detail / History"
+// button on each wallet account card.
+//
+//   User: "لوڈ اینڈ بل کے اندر وائلٹ کے اندر جب ہم جائیں تو ہر بینک کی
+//   ڈیٹیل چیک کر سکیں اور ڈیٹ کسٹم سلیکٹ کر سکیں کب سے کب تک کی ڈیٹیل
+//   ڈیٹیل میں ہمیں سینڈ بنی کب ہوئی بقایا کتنی رہ گئی ریسیو کتنے ہوئے
+//   اور ٹوٹل کتنے ہوئے ٹائم ڈیٹ ... جب ہم ہسٹری نکال لیں تو ہر بینک کی
+//   علیحدہ علیحدہ ڈیٹیل نکال سکے"
+//
+//   Features:
+//   • Custom date range (From – To) + quick presets (آج / 7 دن / 30 دن / سب)
+//   • Summary for the range: SENT total · RECEIVED total · charges · net
+//   • Full history table: DATE + TIME, type, amount, charge, بقایا
+//     (balance AFTER each txn — computed by walking backwards from the
+//     current balance), due, customer
+//   • Per-bank exports: CSV download + Print (پرنٹ) — each bank comes out
+//     separately with its own name in the header
+// ═════════════════════════════════════════════════════════════════════════════
+function AccountDetailDialog({
+  account,
+  onClose,
+}: {
+  account: WalletAccount;
+  onClose: () => void;
+}) {
+  // Date range state (default: last 30 days)
+  const [from, setFrom] = React.useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 30);
+    return d.toISOString().slice(0, 10);
+  });
+  const [to, setTo] = React.useState(() => new Date().toISOString().slice(0, 10));
+  const [allTxns, setAllTxns] = React.useState<any[]>([]);
+  const [loading, setLoading] = React.useState(true);
+
+  // Fetch this account's FULL history once (limit 1000) — the date filter is
+  // applied client-side so the بقایا (balance-after) walk stays correct even
+  // when the range doesn't include the newest transactions.
+  const loadHistory = React.useCallback(async () => {
+    setLoading(true);
+    try {
+      const r = await fetch(
+        `/api/load-bill/wallet?accountId=${account.id}&limit=1000`,
+        { cache: "no-store" }
+      );
+      if (r.ok) {
+        const d = await r.json();
+        setAllTxns(d.transactions || []);
+      } else {
+        toast.error("Failed to load history");
+      }
+    } catch {
+      toast.error("Network error");
+    } finally {
+      setLoading(false);
+    }
+  }, [account.id]);
+
+  React.useEffect(() => { loadHistory(); }, [loadHistory]);
+
+  // ── Compute balance AFTER each transaction (بقایا) ─────────────────────
+  // Walk BACKWARDS from the CURRENT balance: the newest txn's "after" is
+  // today's balance; before a RECEIVE the balance was lower (−amount),
+  // before a SEND it was higher (+amount).
+  const txnsWithBalance = React.useMemo(() => {
+    let running = account.balance;
+    return allTxns.map((t) => {
+      const amount = Number(t.amount) || 0;
+      const row = { ...t, balanceAfter: running };
+      running = t.type === "RECEIVE" ? running - amount : running + amount;
+      return row;
+    });
+  }, [allTxns, account.balance]);
+
+  // ── Apply the selected date range ──────────────────────────────────────
+  const filtered = React.useMemo(() => {
+    const start = new Date(from + "T00:00:00");
+    const end = new Date(to + "T23:59:59.999");
+    return txnsWithBalance.filter((t) => {
+      const d = new Date(t.createdAt);
+      return d >= start && d <= end;
+    });
+  }, [txnsWithBalance, from, to]);
+
+  // ── Range summary ──────────────────────────────────────────────────────
+  const summary = React.useMemo(() => {
+    let sent = 0, received = 0, charges = 0, due = 0;
+    for (const t of filtered) {
+      if (t.type === "SEND") sent += Number(t.amount) || 0;
+      else received += Number(t.amount) || 0;
+      charges += Number(t.serviceCharge) || 0;
+      due += Number(t.due) || 0;
+    }
+    return {
+      sent, received, charges, due,
+      count: filtered.length,
+      sendCount: filtered.filter((t) => t.type === "SEND").length,
+      receiveCount: filtered.filter((t) => t.type === "RECEIVE").length,
+    };
+  }, [filtered]);
+
+  function setPreset(days: number | "all") {
+    if (days === "all") {
+      const oldest = allTxns.length
+        ? allTxns[allTxns.length - 1].createdAt
+        : new Date().toISOString();
+      setFrom(new Date(oldest).toISOString().slice(0, 10));
+      setTo(new Date().toISOString().slice(0, 10));
+    } else {
+      const d = new Date();
+      d.setDate(d.getDate() - days);
+      setFrom(d.toISOString().slice(0, 10));
+      setTo(new Date().toISOString().slice(0, 10));
+    }
+  }
+
+  const fmtDate = (iso: string) =>
+    new Date(iso).toLocaleDateString("en-PK", { day: "2-digit", month: "short", year: "numeric" });
+  const fmtTime = (iso: string) =>
+    new Date(iso).toLocaleTimeString("en-PK", { hour: "2-digit", minute: "2-digit" });
+
+  // ── Per-bank CSV export — "ہر بینک کی علیحدہ علیحدہ ڈیٹیل نکال سکے" ────
+  function exportCSV() {
+    const header = ["Date", "Time", "Type", "Amount", "Service Charge", "Balance After (بقایا)", "Due", "Customer", "Phone", "Note"];
+    const rows = filtered.map((t) => [
+      fmtDate(t.createdAt), fmtTime(t.createdAt), t.type,
+      Number(t.amount) || 0, Number(t.serviceCharge) || 0,
+      Math.round((t.balanceAfter || 0) * 100) / 100, Number(t.due) || 0,
+      t.customerName || "", t.customerPhone || "", (t.note || "").replace(/,/g, ";"),
+    ]);
+    const csv = [
+      [`${account.name} — History ${from} to ${to}`],
+      header,
+      ...rows,
+      [],
+      ["Summary", "", "", "", "", "", "", "", "", ""],
+      ["Sent Total", summary.sent], ["Received Total", summary.received],
+      ["Charges", summary.charges], ["Due", summary.due],
+      ["Current Balance", account.balance],
+    ].map((r) => r.join(",")).join("\n");
+    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${account.name.replace(/[^a-zA-Z0-9]/g, "_")}_${from}_to_${to}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success(`CSV downloaded: ${account.name}`);
+  }
+
+  // ── Per-bank PRINT — opens the browser print dialog with ONLY this
+  //    bank's statement (hidden print area, see CSS class below) ──────────
+  function printStatement() {
+    const rows = filtered
+      .map(
+        (t) => `<tr>
+          <td>${fmtDate(t.createdAt)}<br><span style="color:#666;font-size:10px">${fmtTime(t.createdAt)}</span></td>
+          <td style="color:${t.type === "SEND" ? "#b91c1c" : "#047857"};font-weight:700">${t.type === "SEND" ? "سینڈ ↓" : "ریسیو ↑"}</td>
+          <td style="text-align:right">${(Number(t.amount) || 0).toLocaleString()}</td>
+          <td style="text-align:right">${(Number(t.serviceCharge) || 0).toLocaleString()}</td>
+          <td style="text-align:right;font-weight:700">${(Math.round((t.balanceAfter || 0) * 100) / 100).toLocaleString()}</td>
+          <td style="text-align:right">${(Number(t.due) || 0) > 0 ? (Number(t.due) || 0).toLocaleString() : "-"}</td>
+          <td>${t.customerName || "-"}</td>
+        </tr>`
+      )
+      .join("");
+    const html = `<html dir="ltr"><head><title>${account.name} — Statement</title>
+      <style>
+        body { font-family: Arial, sans-serif; padding: 16px; }
+        h2 { margin: 0 0 2px; }
+        .sub { color: #555; margin-bottom: 10px; font-size: 12px; }
+        table { width: 100%; border-collapse: collapse; font-size: 11px; }
+        th, td { border: 1px solid #999; padding: 4px 6px; }
+        th { background: #ecfdf5; }
+        .sum { display: flex; gap: 8px; margin: 10px 0; flex-wrap: wrap; }
+        .sum div { border: 1px solid #999; padding: 4px 10px; font-size: 11px; }
+      </style></head><body>
+      <h2>${account.name} — ${account.provider}</h2>
+      <div class="sub">Statement: ${from} سے ${to} تک · Current Balance: Rs ${account.balance.toLocaleString()}</div>
+      <div class="sum">
+        <div>سینڈ کل: <b>Rs ${summary.sent.toLocaleString()}</b> (${summary.sendCount})</div>
+        <div>ریسیو کل: <b>Rs ${summary.received.toLocaleString()}</b> (${summary.receiveCount})</div>
+        <div>چارجز: <b>Rs ${summary.charges.toLocaleString()}</b></div>
+        <div>بقایا ڈیو: <b>Rs ${summary.due.toLocaleString()}</b></div>
+      </div>
+      <table><thead><tr>
+        <th>Date / Time</th><th>Type</th><th>Amount</th><th>Charge</th><th>بقایا (Balance After)</th><th>Due</th><th>Customer</th>
+      </tr></thead><tbody>${rows}</tbody></table>
+      </body></html>`;
+    const w = window.open("", "_blank", "width=900,height=700");
+    if (!w) { toast.error("Allow popups to print"); return; }
+    w.document.write(html);
+    w.document.close();
+    setTimeout(() => w.print(), 400);
+  }
+
+  const providerLabel = account.provider === "JAZZCASH" ? "JazzCash" : account.provider === "EASYPAISA" ? "Easypaisa" : "Bank";
+
+  return (
+    <Dialog open onOpenChange={(v) => { if (!v) onClose(); }}>
+      <DialogContent className="max-w-4xl max-h-[90vh] flex flex-col">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2 flex-wrap">
+            <Wallet className="w-5 h-5 text-emerald-600" />
+            {account.name}
+            <Badge variant="outline">{providerLabel}</Badge>
+            <span className="text-sm font-normal text-muted-foreground">
+              {account.phoneNumber || account.accountNumber || ""}
+            </span>
+          </DialogTitle>
+          <DialogDescription>
+            ہر بینک کی علیحدہ تفصیل — کسٹم ڈیٹ سلیکٹ کریں، سینڈ/ریسیو، بقایا اور وقت دیکھیں
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="flex-1 min-h-0 overflow-y-auto space-y-3 pr-1">
+          {/* Current balance banner */}
+          <div className="rounded-lg border-2 border-emerald-400 bg-emerald-50 p-2.5 flex items-center justify-between flex-wrap gap-2">
+            <span className="text-sm font-bold text-emerald-900">موجودہ بیلنس — Current Balance</span>
+            <span className="text-2xl font-black text-emerald-800">Rs {account.balance.toLocaleString()}</span>
+          </div>
+
+          {/* Custom date range — "ڈیٹ کسٹم سلیکٹ کر سکیں کب سے کب تک" */}
+          <div className="rounded-lg border bg-muted/30 p-2.5 space-y-2">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-xs font-bold text-muted-foreground whitespace-nowrap">تاریخ — Date Range:</span>
+              <Label className="text-xs whitespace-nowrap">From (سے)</Label>
+              <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="h-8 w-[150px]" />
+              <Label className="text-xs whitespace-nowrap">To (تک)</Label>
+              <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="h-8 w-[150px]" />
+              <div className="flex gap-1 ml-auto">
+                <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => setPreset(0)}>آج</Button>
+                <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => setPreset(7)}>7 دن</Button>
+                <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => setPreset(30)}>30 دن</Button>
+                <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => setPreset("all")}>سب</Button>
+              </div>
+            </div>
+            {/* Range summary — سینڈ/ریسیو/چارجز/ڈیو totals for the range */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div className="rounded border border-rose-200 bg-rose-50 p-1.5 text-center">
+                <div className="text-[10px] text-rose-700 font-bold">سینڈ کل — Sent</div>
+                <div className="text-sm font-black text-rose-800">Rs {summary.sent.toLocaleString()}</div>
+                <div className="text-[9px] text-muted-foreground">{summary.sendCount} txns</div>
+              </div>
+              <div className="rounded border border-emerald-200 bg-emerald-50 p-1.5 text-center">
+                <div className="text-[10px] text-emerald-700 font-bold">ریسیو کل — Received</div>
+                <div className="text-sm font-black text-emerald-800">Rs {summary.received.toLocaleString()}</div>
+                <div className="text-[9px] text-muted-foreground">{summary.receiveCount} txns</div>
+              </div>
+              <div className="rounded border border-amber-200 bg-amber-50 p-1.5 text-center">
+                <div className="text-[10px] text-amber-700 font-bold">چارجز — Charges</div>
+                <div className="text-sm font-black text-amber-800">Rs {summary.charges.toLocaleString()}</div>
+              </div>
+              <div className="rounded border border-blue-200 bg-blue-50 p-1.5 text-center">
+                <div className="text-[10px] text-blue-700 font-bold">بقایا ڈیو — Due</div>
+                <div className="text-sm font-black text-blue-800">Rs {summary.due.toLocaleString()}</div>
+              </div>
+            </div>
+          </div>
+
+          {/* History table — full detail with بقایا (balance after) + time */}
+          {loading ? (
+            <div className="h-24 rounded bg-muted animate-pulse" />
+          ) : filtered.length === 0 ? (
+            <div className="text-center text-muted-foreground py-6 text-sm">
+              اس تاریخ میں کوئی ٹرانزیکشن نہیں — No transactions in the selected range
+            </div>
+          ) : (
+            <div className="rounded-lg border overflow-hidden">
+              <Table>
+                <TableHeader><TableRow>
+                  <TableHead className="text-xs">Date — Time</TableHead>
+                  <TableHead className="text-xs">Type</TableHead>
+                  <TableHead className="text-xs text-right">Amount</TableHead>
+                  <TableHead className="text-xs text-right">Charge</TableHead>
+                  <TableHead className="text-xs text-right">بقایا — Balance After</TableHead>
+                  <TableHead className="text-xs text-right">Due</TableHead>
+                  <TableHead className="text-xs">Customer</TableHead>
+                </TableRow></TableHeader>
+                <TableBody>
+                  {filtered.map((t) => (
+                    <TableRow key={t.id}>
+                      <TableCell className="text-xs whitespace-nowrap">
+                        {fmtDate(t.createdAt)}
+                        <div className="text-[10px] text-muted-foreground">{fmtTime(t.createdAt)}</div>
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={t.type === "SEND" ? "destructive" : "default"} className="text-[10px]">
+                          {t.type === "SEND" ? "سینڈ ↓" : "ریسیو ↑"}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-right font-mono text-xs font-bold">Rs {(Number(t.amount) || 0).toLocaleString()}</TableCell>
+                      <TableCell className="text-right font-mono text-xs text-emerald-700">Rs {(Number(t.serviceCharge) || 0).toLocaleString()}</TableCell>
+                      <TableCell className="text-right font-mono text-xs font-bold text-blue-700">Rs {(Math.round((t.balanceAfter || 0) * 100) / 100).toLocaleString()}</TableCell>
+                      <TableCell className="text-right font-mono text-xs text-rose-600">{(Number(t.due) || 0) > 0 ? `Rs ${(Number(t.due) || 0).toLocaleString()}` : "-"}</TableCell>
+                      <TableCell className="text-xs">{t.customerName || "-"}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+          {allTxns.length >= 1000 && (
+            <div className="text-[10px] text-amber-700 text-center">
+              نوٹ: صرف آخری 1000 ٹرانزیکشن دکھائی جا رہی ہیں
+            </div>
+          )}
+        </div>
+
+        <DialogFooter className="flex-wrap gap-2">
+          <Button variant="outline" onClick={exportCSV} disabled={filtered.length === 0}>
+            <ArrowDownToLine className="w-4 h-4 mr-1" /> Export CSV — ہسٹری نکالیں
+          </Button>
+          <Button variant="outline" onClick={printStatement} disabled={filtered.length === 0}>
+            <FileText className="w-4 h-4 mr-1" /> Print — پرنٹ کریں
+          </Button>
+          <Button variant="ghost" onClick={onClose}>Close — بند کریں</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 

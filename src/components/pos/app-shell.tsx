@@ -756,10 +756,36 @@ export function AppShell({ user, settings }: AppShellProps) {
         )}
 
         {/* Main content */}
-        <main className="flex-1 min-w-0 min-h-screen flex flex-col">
+        {/* v2.10.165: POS gets lg:h-screen — a DEFINITE height on desktop,
+            so the POS fill-layout inside can never push the page taller
+            than the viewport (main's old min-h-screen was content-driven:
+            the POS content made main grow to ~1030px and the page
+            scrolled). Other views keep the normal scrolling layout. */}
+        <main
+          className={
+            view === "pos"
+              ? "flex-1 min-w-0 min-h-screen lg:h-screen flex flex-col"
+              : "flex-1 min-w-0 min-h-screen flex flex-col"
+          }
+        >
           {/* v2.10.11: Use full width on large screens (22" monitors) */}
-          <div className="flex-1 p-4 lg:p-6 w-full max-w-[2560px] mx-auto">{renderView()}</div>
-          <footer className="mt-auto border-t bg-background py-3 px-4 text-center text-xs text-muted-foreground">
+          {/* v2.10.165: POS gets a FILL layout — the whole POS page (bank
+              strip + products + cart with totals) fits the screen with NO
+              page scrolling. Other views keep the normal padded/scrolling
+              wrapper.
+              User: "یہ پورا پیج ہونا چاہیے تھا کہ کوئی چیز بھی کم یا زیادہ
+              نہ ہو ... اگر ہم پورا کارڈ دیکھنا چاہیں تو اوپر والی بینک کی
+              ساری ڈیٹیل ختم ہو جاتی ہیں" */}
+          <div
+            className={
+              view === "pos"
+                ? "flex-1 min-h-0 flex flex-col overflow-y-auto lg:overflow-hidden p-3 w-full max-w-[2560px] mx-auto"
+                : "flex-1 p-4 lg:p-6 w-full max-w-[2560px] mx-auto"
+            }
+          >
+            {renderView()}
+          </div>
+          <footer className="mt-auto border-t bg-background py-2 px-4 text-center text-xs text-muted-foreground">
             {settings?.shopName || "POS System"} • Built by Mohsin Rasheed Baga
           </footer>
         </main>
